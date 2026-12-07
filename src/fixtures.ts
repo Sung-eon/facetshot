@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { FixtureContext } from './types.ts';
 import type { RunContext } from './drivers/driver.ts';
-import { explain } from './errors.ts';
-import { alive } from './engine/procs.ts';
+import { EnvironmentError, explain } from './errors.ts';
+import { alive, tail } from './engine/procs.ts';
 
 interface LedgerEntry {
 	owner: number;
@@ -74,6 +74,27 @@ async function removeEntries(ctx: RunContext, entries: LedgerEntry[]): Promise<v
 	);
 }
 
+/**
+ * A failed `fixtures.setup`, said as what it is: the project's test data (often its API), before any screen, with
+ * the end of each service's log, where a server's 500 says why. No screenshot is attempted.
+ */
+function setupFailed(ctx: RunContext, error: unknown): EnvironmentError {
+	const logs = Object.keys(ctx.config.services ?? {})
+		.map((name) => {
+			const file = join(ctx.stateDir, 'logs', `${name}.log`);
+			const end = tail(file, 8);
+			return end ? `The end of ${name}'s log (${file}):\n${end}` : '';
+		})
+		.filter(Boolean);
+	return new EnvironmentError(
+		[
+			`Making test data failed, so no screenshot was taken. This is the project's fixtures.setup (or a service it calls), not a screen: ${explain(error)}`,
+			...logs
+		].join('\n'),
+		"Fix the service or fixtures.setup; if a service answers 500, its log above says why (a build older than its database, a database that doesn't exist)."
+	);
+}
+
 /** An error that says the item isn't there: an HTTP 404 or 410, or "not found". */
 export function alreadyGone(error: unknown): boolean {
 	const text = error instanceof Error ? error.message : String(error);
@@ -100,7 +121,12 @@ export async function prepareFixtures(ctx: RunContext): Promise<Record<string, s
 		await removeEntries(ctx, leftovers);
 	}
 	ctx.log('Making test data…');
-	const values = await fixtures.setup(fixtureContext(ctx, ctx.runId));
+	let values: Record<string, string>;
+	try {
+		values = await fixtures.setup(fixtureContext(ctx, ctx.runId));
+	} catch (error) {
+		throw setupFailed(ctx, error);
+	}
 	const runId = ctx.runId;
 	const remove = async () => {
 		ctx.log(`Removing test data of ${runId}…`);

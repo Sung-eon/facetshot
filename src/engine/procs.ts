@@ -16,6 +16,7 @@ import {
 	existsSync,
 	mkdirSync,
 	openSync,
+	readdirSync,
 	readFileSync,
 	readSync,
 	statSync,
@@ -23,10 +24,10 @@ import {
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { connect, createServer } from 'node:net';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import type { Command, Service } from '../types.ts';
+import type { BuiltFrom, Command, Service } from '../types.ts';
 import { EnvironmentError } from '../errors.ts';
 import { fill } from '../plan.ts';
 
@@ -305,6 +306,71 @@ export async function runToEnd(
 	}
 }
 
+/** The first file under `paths` changed after `since` (ms), skipping dependency and build folders; undefined if none. */
+export function changedAfter(
+	paths: string[],
+	since: number
+): { file: string; at: number } | undefined {
+	const skip = new Set([
+		'node_modules',
+		'.git',
+		'bin',
+		'obj',
+		'dist',
+		'build',
+		'.build',
+		'.facetshot'
+	]);
+	const visit = (path: string): { file: string; at: number } | undefined => {
+		let stat;
+		try {
+			stat = statSync(path);
+		} catch {
+			return undefined;
+		}
+		if (stat.isFile()) return stat.mtimeMs > since ? { file: path, at: stat.mtimeMs } : undefined;
+		if (!stat.isDirectory()) return undefined;
+		for (const name of readdirSync(path)) {
+			if (skip.has(name)) continue;
+			const found = visit(join(path, name));
+			if (found) return found;
+		}
+		return undefined;
+	};
+	for (const path of paths) {
+		const found = visit(path);
+		if (found) return found;
+	}
+	return undefined;
+}
+
+const when = (ms: number) =>
+	new Date(ms).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
+
+/**
+ * Refuses to start a service whose program is older than its sources: a server built before a change (a database
+ * migration it doesn't know, a route it lacks) answers 500s halfway through making test data, which reads like the
+ * screen's fault. Says what to do instead.
+ */
+export function checkBuilt(name: string, built: BuiltFrom, root: string): void {
+	const output = resolve(root, built.output);
+	const fix = built.rebuild
+		? `Rebuild it: ${built.rebuild}`
+		: `Rebuild it, or point services.${name}.builtFrom.output at a fresh build.`;
+	if (!existsSync(output))
+		throw new EnvironmentError(`"${name}" isn't built: ${output} doesn't exist.`, fix);
+	const at = statSync(output).mtimeMs;
+	const changed = changedAfter(
+		built.sources.map((source) => resolve(root, source)),
+		at
+	);
+	if (changed)
+		throw new EnvironmentError(
+			`"${name}" would run a build older than its sources: ${output} was built ${when(at)}, and ${changed.file} changed ${when(changed.at)}.`,
+			fix
+		);
+}
+
 /** Where a project's services write: the folder for logs and the record of what is running. */
 export interface ServiceContext {
 	root: string;
@@ -383,6 +449,17 @@ export async function ensureService(
 			`Port ${port} (for "${name}") is taken by something that doesn't answer ${healthUrl}.`,
 			`Free the port (lsof -nP -iTCP:${port} -sTCP:LISTEN), or set services.${name}.port to another number or "auto".`
 		);
+	}
+	if (service.builtFrom) checkBuilt(name, service.builtFrom, ctx.root);
+	if (service.before) {
+		// The service's own preparation (a database to create, migrations to apply): only when facetshot starts it.
+		ctx.log(`Preparing ${name}…`);
+		await runToEnd(service.before, {
+			root: ctx.root,
+			values,
+			logFile: resolve(ctx.stateDir, 'logs', `${logName}-before.log`),
+			what: `services.${name}.before`
+		});
 	}
 	ctx.log(`Starting ${name} on :${port}…`);
 	const child = launch(service, { root: ctx.root, values, logFile });

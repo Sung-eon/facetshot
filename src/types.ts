@@ -197,6 +197,23 @@ export interface Service extends Command {
 	startTimeout?: number;
 	/** How its output shows in a run's logs and summary. */
 	logs?: ServerLogRule;
+	/**
+	 * Run to its end before facetshot starts the service (not when it borrows one already running): a database to
+	 * create, migrations to apply. Placeholders such as `{port}` are filled.
+	 */
+	before?: Command;
+	/** The program the service runs and the sources it is built from: a build older than its sources isn't started. */
+	builtFrom?: BuiltFrom;
+}
+
+/** What a service runs and what it is built from (`services.<name>.builtFrom`), to catch a stale build up front. */
+export interface BuiltFrom {
+	/** Files and folders (relative to the config) the program is built from. */
+	sources: string[];
+	/** The built program (relative to the config): a file whose time is the build's. */
+	output: string;
+	/** The command that rebuilds it, said in the message when it is stale. */
+	rebuild?: string;
 }
 
 /** How a service's output is read into a run's logs (`services.<name>.logs`). Every line stays in `logs.ndjson`. */
@@ -459,7 +476,9 @@ const serviceKeys = {
 	health: true,
 	reuse: true,
 	startTimeout: true,
-	logs: { level: true, ignore: true } satisfies KeysOf<ServerLogRule>
+	logs: { level: true, ignore: true } satisfies KeysOf<ServerLogRule>,
+	before: commandKeys,
+	builtFrom: { sources: true, output: true, rebuild: true } satisfies KeysOf<BuiltFrom>
 } satisfies KeysOf<Service>;
 const readyKeys = {
 	idle: true,

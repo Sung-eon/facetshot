@@ -11,7 +11,7 @@
  * It runs while the config is loaded, so it is synchronous.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { homeFolder } from './config.ts';
 
 export interface StablePortsOptions {
@@ -68,4 +68,18 @@ export function stablePorts(
 	throw new Error(
 		`No ${count} free ports left between ${from} and ${to} for ${key}. Remove stale entries from ${file}, or pass a wider range.`
 	);
+}
+
+/**
+ * A name for a checkout that stays the same and differs between checkouts: its folder's name, in lowercase letters,
+ * digits and `_`. For what each checkout should have of its own beside its ports, such as a database:
+ * `shots_${checkoutName(import.meta.dirname)}`. Two checkouts in folders of the same name get the same name; give
+ * `stablePorts`' block number then (`stablePorts(dir, 1)[0]`).
+ */
+export function checkoutName(root: string): string {
+	const name = basename(resolve(root))
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '_')
+		.replace(/^_+|_+$/g, '');
+	return name || 'checkout';
 }

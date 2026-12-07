@@ -212,15 +212,17 @@ Steps in a persona's `login` flow hold their text as written; see [Steps](flows.
 
 Each key names a service; see [Services](auth-and-data.md#services). `web.serve` takes the same fields.
 
-| Field          | Default                   |                                                               |
-| -------------- | ------------------------- | ------------------------------------------------------------- |
-| `cmd`          | required                  | the command that starts it, run in a shell                    |
-| `cwd`, `env`   | the config's folder, none | where it runs, and its environment                            |
-| `port`         | `auto`                    | a number, or `auto` for a free one                            |
-| `health`       | the service's own address | a path or URL that answers once it's ready                    |
-| `reuse`        |                           | if this URL answers already, use it and start nothing         |
-| `startTimeout` | 120 000                   | milliseconds to wait for `health` before the run stops        |
-| `logs`         | `{ level: 'warn' }`       | how its output shows in a run ([Logs](logs.md#server-output)) |
+| Field          | Default                   |                                                                                                                        |
+| -------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `cmd`          | required                  | the command that starts it, run in a shell                                                                             |
+| `cwd`, `env`   | the config's folder, none | where it runs, and its environment                                                                                     |
+| `port`         | `auto`                    | a number, or `auto` for a free one                                                                                     |
+| `health`       | the service's own address | a path or URL that answers once it's ready                                                                             |
+| `reuse`        |                           | if this URL answers already, use it and start nothing                                                                  |
+| `startTimeout` | 120 000                   | milliseconds to wait for `health` before the run stops                                                                 |
+| `logs`         | `{ level: 'warn' }`       | how its output shows in a run ([Logs](logs.md#server-output))                                                          |
+| `before`       |                           | a command run to its end before facetshot starts it ([Services](auth-and-data.md#before-it-starts))                    |
+| `builtFrom`    |                           | `{ sources, output, rebuild? }`: refuse a build older than its sources ([Services](auth-and-data.md#before-it-starts)) |
 
 "Answers" means any HTTP status below 500, within 2 seconds; redirects aren't followed. While a service starts, `health` is
 asked every 300 ms.

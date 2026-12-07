@@ -123,6 +123,45 @@ services: {
 - Services start one after another, in the order you list them, so a later service can use an earlier one's
   `{services.<name>.url}`.
 
+### Before it starts
+
+Two things go wrong with a server halfway through a run, where they look like the screen's fault: it runs a build
+older than its sources (a database migration it doesn't know answers 500s while test data is made), or the database
+it was given doesn't exist yet. Both can be caught before the server starts:
+
+```ts
+import { checkoutName, defineConfig, stablePorts } from 'facetshot';
+
+// A database of this checkout's own, so other checkouts' migrations never change it under you.
+const database = process.env.SHOTS_DB ?? `shots_${checkoutName(import.meta.dirname)}`;
+
+export default defineConfig({
+	services: {
+		api: {
+			cmd: './bin/api',
+			cwd: '../api',
+			env: { DATABASE_URL: `postgres://localhost/${database}` },
+			before: { cmd: `createdb ${database} 2>/dev/null || true` },
+			builtFrom: {
+				sources: ['../api/src', '../api/migrations'],
+				output: '../api/bin/api',
+				rebuild: 'make -C ../api'
+			}
+		}
+	}
+});
+```
+
+- `before` runs to its end each time facetshot starts the service (not when it uses one already running). If it fails,
+  the run stops with the end of its output.
+- `builtFrom`: when a file under `sources` changed after `output` was built, facetshot doesn't start the service and
+  says which file is newer and how to rebuild (`rebuild`, if given).
+- `checkoutName(folder)` is the checkout folder's name in lowercase letters, digits and `_`: a name for what each
+  checkout keeps of its own, beside its [ports](configuration.md#settings-that-differ-per-checkout-or-per-person).
+
+When `fixtures.setup` fails anyway, the run stops before any screenshot and says it was the test data, not a screen,
+with the end of each service's log.
+
 A service doesn't get the environment of the terminal or agent that asked for the run
 ([why](configuration.md#settings-that-differ-per-checkout-or-per-person)). To pass one of your variables to it, read
 it in the config and put it in `env`:

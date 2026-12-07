@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { alreadyGone, removeAllFixtures } from '../src/fixtures.ts';
+import { alreadyGone, prepareFixtures, removeAllFixtures } from '../src/fixtures.ts';
 import type { RunContext } from '../src/drivers/driver.ts';
 
 test('an item the API says is gone leaves the ledger quietly; other failures are said and kept', async () => {
@@ -40,4 +40,33 @@ test('what counts as already gone', () => {
 	expect(alreadyGone(new Error('Project not found'))).toBe(true);
 	expect(alreadyGone(new Error('DELETE /x: 500 server error'))).toBe(false);
 	expect(alreadyGone(new Error('took 4040 ms'))).toBe(false);
+});
+
+test('test data that fails says so, with the end of each service log', async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), 'fs-setup-'));
+	mkdirSync(join(stateDir, 'logs'));
+	writeFileSync(
+		join(stateDir, 'logs', 'api.log'),
+		'info: started\nfail: column s.WebName does not exist\n'
+	);
+	const ctx = {
+		stateDir,
+		root: stateDir,
+		runId: 'r2',
+		services: {},
+		log: () => {},
+		runtime: { memo: new Map() },
+		config: {
+			services: { api: { cmd: 'x' } },
+			fixtures: {
+				async setup() {
+					throw new Error('POST /pages: 500');
+				}
+			}
+		}
+	} as unknown as RunContext;
+	const error = (await prepareFixtures(ctx).catch((caught) => caught)) as Error;
+	expect(error.message).toContain('Making test data failed, so no screenshot was taken');
+	expect(error.message).toContain('POST /pages: 500');
+	expect(error.message).toContain('column s.WebName does not exist');
 });
