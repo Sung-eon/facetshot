@@ -37,6 +37,9 @@ there yet. Reports are welcome. No [CI](ci.md) provider has been tried yet.
   `wait:500` pauses, and the flow driver's simulators shut down after `FACETSHOT_SIMULATOR_IDLE_MINUTES` (idle ones
   first under memory pressure). The same shutdown for the SwiftUI driver's simulator was run by hand.
 - **One flow everywhere, not yet run on a simulator:** on iOS, `back` (the leftmost button of the navigation bar),
+  `scroll: <element>` and `scroll: end` (swipes until there), and in Mac windows `scroll: end` (a scroll far past
+  the end) are written but haven't been run. On the web, scrolling a list inside a phone page is covered by
+  `test/scroll.test.ts`. Also on iOS,
   the closest names listed when a label isn't found, and labels sent composed (NFC) are written and unit-tested but
   haven't been run on a simulator. On the web and in Mac windows they are covered by `test/match.test.ts` and
   `test/mac.test.ts`.

@@ -32,7 +32,7 @@ import { listFiles } from '../engine/cache.ts';
 import { withLock } from '../engine/lock.ts';
 import { exec, launch, runToEnd, sleep, stopGroup, tail, within } from '../engine/procs.ts';
 import { EnvironmentError, firstLine, UsageError } from '../errors.ts';
-import { loadFlow, pause, shotNames, type Step } from '../flows.ts';
+import { loadFlow, pause, scrollEdge, shotNames, type Step } from '../flows.ts';
 import { matcher, parseNodes } from './mac-ui.ts';
 import { candidatesText, readable } from '../match.ts';
 import {
@@ -68,6 +68,8 @@ const SETTLE_AFTER_READY = 400;
 
 const RUNNER_DIR = join(import.meta.dirname, '..', '..', 'FacetshotRunner');
 const READY_TIMEOUT = 15_000;
+/** The most swipes `scroll: <element>` and `scroll: end` make on a simulator. */
+const MAX_SWIPES = 15;
 
 /**
  * A word of a runner command, written so tabs and newlines inside it survive the one-line, tab-separated format: the
@@ -642,6 +644,56 @@ export class IosSimulatorDriver implements Driver {
 		}
 	}
 
+	/**
+	 * `scroll: <element>`: swipes up (to what is below) until the element is on screen; `scroll: end` and `start`:
+	 * swipes until the screen stops changing. At most MAX_SWIPES swipes either way.
+	 */
+	private async swipeUntil(
+		step: Extract<Step, { scroll: unknown }>,
+		runner: RunnerSession
+	): Promise<void> {
+		const edge = scrollEdge(step);
+		if (typeof step.scroll !== 'string' || (step.by !== undefined && !edge))
+			throw new Error(
+				"scroll inside an element by pixels isn't something a simulator can do; scroll: <element> swipes until it is on screen, scroll: end to the bottom."
+			);
+		const tree = async () => parseNodes((await runner.send(['tree'])) ?? '');
+		const direction = edge === 'start' ? 'down' : 'up';
+		if (edge) {
+			let before = '';
+			for (let swipes = 0; swipes < MAX_SWIPES; swipes += 1) {
+				const now = JSON.stringify((await tree()).map((node) => [node.name, node.y]));
+				if (now === before) return;
+				before = now;
+				await runner.send(['swipe', direction]);
+			}
+			return;
+		}
+		const label = readable(selectorLabel(step.scroll));
+		const match = /^role=/.test(step.scroll.trim())
+			? matcher(step.scroll)
+			: (node: { name: string; value?: string }) =>
+					readable(node.name) === label || readable(node.value ?? '') === label;
+		for (let swipes = 0; ; swipes += 1) {
+			const nodes = await tree();
+			const screen = nodes[0];
+			const node = nodes.find(match);
+			if (
+				node?.width &&
+				(!screen?.height || (node.y! >= 0 && node.y! + node.height! <= screen.height))
+			)
+				return;
+			if (swipes >= MAX_SWIPES)
+				throw new Error(
+					`${step.scroll} wasn't on screen after ${MAX_SWIPES} swipes.${candidatesText(
+						step.scroll,
+						nodes.map((each) => ({ role: each.role, name: each.name || each.value || '' }))
+					)}`
+				);
+			await runner.send(['swipe', direction]);
+		}
+	}
+
 	/** One flow step that isn't a screenshot. */
 	private async step(
 		sim: Simulator,
@@ -747,6 +799,7 @@ export class IosSimulatorDriver implements Driver {
 		}
 		if ('scroll' in step && typeof step.scroll === 'number')
 			return send('swipe', step.scroll > 0 ? 'up' : 'down');
+		if ('scroll' in step) return this.swipeUntil(step, runner);
 		throw new Error(
 			`${Object.keys(step)[0]} isn't something a simulator can do; it takes taps, long presses, drags, typing, waits, swipes and back.`
 		);

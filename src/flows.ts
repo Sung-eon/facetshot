@@ -35,7 +35,7 @@ export type Step =
 	| { type: string }
 	| { press: string }
 	| { select: string; option: string }
-	| { scroll: string | number; by?: number }
+	| { scroll: string | number; by?: number | Edge }
 	| { wait: string }
 	| { gone: string }
 	| { goto: string }
@@ -44,6 +44,21 @@ export type Step =
 	| { reload: unknown }
 	| { menu: string }
 	| { shot: string };
+
+/** Where `scroll: end` and `scroll: <element>=end` go: the bottom (`end`) or the top (`start`). */
+export type Edge = 'end' | 'start';
+const EDGES = new Set(['end', 'start']);
+
+/** `end` or `start` when a scroll step goes to an edge rather than by pixels or to an element. */
+export function scrollEdge(step: {
+	scroll: string | number;
+	by?: number | Edge;
+}): Edge | undefined {
+	if (typeof step.by === 'string') return step.by;
+	return step.by === undefined && typeof step.scroll === 'string' && EDGES.has(step.scroll.trim())
+		? (step.scroll.trim() as Edge)
+		: undefined;
+}
 
 export interface Flow {
 	name: string;
@@ -152,9 +167,10 @@ export function parseStep(text: string): Step {
 				: { drag: left, to: right };
 	}
 	if (key === 'scroll' && /^-?\d+$/.test(value)) return { scroll: Number(value) };
-	if (key === 'scroll' && /=-?\d+$/.test(value)) {
+	if (key === 'scroll' && /=(-?\d+|end|start)$/.test(value)) {
 		const split = value.lastIndexOf('=');
-		return { scroll: value.slice(0, split), by: Number(value.slice(split + 1)) };
+		const by = value.slice(split + 1);
+		return { scroll: value.slice(0, split), by: EDGES.has(by) ? (by as Edge) : Number(by) };
 	}
 	const step = { [key]: value } as Step;
 	checkPause(step, `"${text}"`);
@@ -303,6 +319,38 @@ export function locate(page: Page, target: string): Locator {
 	return page.locator(trimmed).first();
 }
 
+/**
+ * Scrolls the nearest scrollable box around an element (the element itself, a list it is in, or the page) by
+ * pixels, or to its end or start. Run in the page; scrollTop is set directly, so no wheel or pointer is needed.
+ */
+function scrollElement(element: Element, by: number | 'end' | 'start'): void {
+	let box: Element | null = element;
+	const scrolls = (each: Element) => {
+		const overflow = getComputedStyle(each).overflowY;
+		return /auto|scroll|overlay/.test(overflow) && each.scrollHeight > each.clientHeight + 1;
+	};
+	while (box && !scrolls(box)) box = box.parentElement;
+	const target = box ?? document.scrollingElement ?? document.documentElement;
+	if (by === 'end') target.scrollTop = target.scrollHeight;
+	else if (by === 'start') target.scrollTop = 0;
+	else target.scrollTop += by;
+}
+
+/** `scrollElement` on what is at a point of the viewport. Run in the page. */
+function scrollInPage(at: { x: number; y: number; by: number | 'end' | 'start' }): void {
+	const element = document.elementFromPoint(at.x, at.y) ?? document.documentElement;
+	let box: Element | null = element;
+	const scrolls = (each: Element) => {
+		const overflow = getComputedStyle(each).overflowY;
+		return /auto|scroll|overlay/.test(overflow) && each.scrollHeight > each.clientHeight + 1;
+	};
+	while (box && !scrolls(box)) box = box.parentElement;
+	const target = box ?? document.scrollingElement ?? document.documentElement;
+	if (at.by === 'end') target.scrollTop = target.scrollHeight;
+	else if (at.by === 'start') target.scrollTop = 0;
+	else target.scrollTop += at.by;
+}
+
 /** The element a step names, if it names one: what a failure's "closest on screen" is measured against. */
 function stepTarget(step: Step): string | undefined {
 	for (const key of [
@@ -411,14 +459,28 @@ async function stepInPage(page: Page, step: Step, host: StepHost): Promise<void>
 		if ('point' in aimed) throw new Error('select takes an element, not a point.');
 		await aimed.at.selectOption(step.option, { timeout: TIMEOUT });
 	} else if ('scroll' in step) {
-		if (typeof step.scroll === 'number') await page.mouse.wheel(0, step.scroll);
-		else {
-			const aimed = aim(page, step.scroll);
+		const edge = scrollEdge(step);
+		const by = typeof step.scroll === 'number' ? step.scroll : step.by;
+		if (typeof step.scroll === 'number' || (edge && step.by === undefined)) {
+			// The page, or the scrolling list in the middle of the screen (a phone layout's inner list): set directly,
+			// since a wheel at the pointer's resting place (the top left) scrolls nothing there.
+			const viewport = page.viewportSize() ?? { width: 0, height: 0 };
+			await page.evaluate(scrollInPage, {
+				x: viewport.width / 2,
+				y: viewport.height / 2,
+				by: edge ?? (by as number)
+			});
+		} else {
+			const aimed = aim(page, step.scroll as string);
 			if ('point' in aimed) {
-				await page.mouse.move(aimed.point.x, aimed.point.y);
-				await page.mouse.wheel(0, step.by ?? 400);
-			} else if (step.by !== undefined) {
-				await aimed.at.evaluate((element, by) => element.scrollBy(0, by), step.by);
+				if (edge)
+					await page.evaluate(scrollInPage, { x: aimed.point.x, y: aimed.point.y, by: edge });
+				else {
+					await page.mouse.move(aimed.point.x, aimed.point.y);
+					await page.mouse.wheel(0, (by as number | undefined) ?? 400);
+				}
+			} else if (by !== undefined) {
+				await aimed.at.evaluate(scrollElement, by, { timeout: TIMEOUT });
 			} else await aimed.at.scrollIntoViewIfNeeded({ timeout: TIMEOUT });
 		}
 	} else if ('wait' in step) {

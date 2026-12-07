@@ -43,30 +43,35 @@ Agents pass the same strings in the MCP tools' `steps`, and sessions take them i
 The second column is how a step is written in a flow file; the third is the same step on the command line, in
 `act`, and in MCP `steps`.
 
-| Step                     | In a flow file                          | Inline                      | Does                                                             |
-| ------------------------ | --------------------------------------- | --------------------------- | ---------------------------------------------------------------- |
-| click                    | `click: <element>`                      | `click:<element>`           | clicks it                                                        |
-| double-click             | `dblclick: <element>`                   | `dblclick:<element>`        | double-clicks it                                                 |
-| right-click              | `rightclick: <element>`                 | `rightclick:<element>`      | right-clicks it, to open a context menu                          |
-| tap                      | `tap: <element>`                        | `tap:<element>`             | taps it; a click where there's no touch screen (desktop)         |
-| long press               | `longpress: <element>`                  | `longpress:<element>`       | presses and holds it for 0.8 s                                   |
-| hover                    | `hover: <element>`                      | `hover:<element>`           | moves the pointer over it                                        |
-| focus                    | `focus: <element>`                      | `focus:<element>`           | focuses it                                                       |
-| drag                     | `drag: <element>` + `to: <element>`     | `drag:<element>><element>`  | drags the first onto the second                                  |
-| fill                     | `fill: <element>` + `with: <text>`      | `fill:<element>=<text>`     | replaces a field's text                                          |
-| type                     | `type: <text>`                          | `type:<text>`               | types into whatever has focus                                    |
-| press                    | `press: <key>`                          | `press:<key>`               | presses a key, with modifiers: `Enter`, `Escape`, `Shift+Meta+K` |
-| select                   | `select: <element>` + `option: <value>` | `select:<element>=<value>`  | picks an option in a `<select>`                                  |
-| scroll the page          | `scroll: <pixels>`                      | `scroll:<pixels>`           | scrolls the page by that much                                    |
-| scroll to an element     | `scroll: <element>`                     | `scroll:<element>`          | scrolls the element into view                                    |
-| scroll inside an element | `scroll: <element>` + `by: <pixels>`    | `scroll:<element>=<pixels>` | scrolls inside a scrollable element                              |
-| wait                     | `wait: <element>`                       | `wait:<element>`            | waits until it is visible (up to 15 s)                           |
-| pause                    | `wait: <milliseconds>`                  | `wait:500`                  | waits that long (a plain number; at most 60000)                  |
-| wait until gone          | `gone: <element>`                       | `gone:<element>`            | waits until it is hidden (up to 15 s)                            |
-| go to                    | `goto: <path>`                          | `goto:<path>`               | opens another address                                            |
-| back, forward, reload    | `back` or `back: true`                  | `back`                      | the browser's buttons                                            |
-| menu                     | `menu: File>Export…`                    | `menu:File>Export…`         | chooses an item from a desktop app's menu bar                    |
-| screenshot               | `shot: <name>`                          | `shot:<name>`               | waits for the screen to be ready, then takes a screenshot        |
+| Step                     | In a flow file                          | Inline                      | Does                                                                                                |
+| ------------------------ | --------------------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------- |
+| click                    | `click: <element>`                      | `click:<element>`           | clicks it                                                                                           |
+| double-click             | `dblclick: <element>`                   | `dblclick:<element>`        | double-clicks it                                                                                    |
+| right-click              | `rightclick: <element>`                 | `rightclick:<element>`      | right-clicks it, to open a context menu                                                             |
+| tap                      | `tap: <element>`                        | `tap:<element>`             | taps it; a click where there's no touch screen (desktop)                                            |
+| long press               | `longpress: <element>`                  | `longpress:<element>`       | presses and holds it for 0.8 s                                                                      |
+| hover                    | `hover: <element>`                      | `hover:<element>`           | moves the pointer over it                                                                           |
+| focus                    | `focus: <element>`                      | `focus:<element>`           | focuses it                                                                                          |
+| drag                     | `drag: <element>` + `to: <element>`     | `drag:<element>><element>`  | drags the first onto the second                                                                     |
+| fill                     | `fill: <element>` + `with: <text>`      | `fill:<element>=<text>`     | replaces a field's text                                                                             |
+| type                     | `type: <text>`                          | `type:<text>`               | types into whatever has focus                                                                       |
+| press                    | `press: <key>`                          | `press:<key>`               | presses a key, with modifiers: `Enter`, `Escape`, `Shift+Meta+K`                                    |
+| select                   | `select: <element>` + `option: <value>` | `select:<element>=<value>`  | picks an option in a `<select>`                                                                     |
+| scroll the page          | `scroll: <pixels>`                      | `scroll:<pixels>`           | scrolls what is in the middle of the screen (a list, or the page) by that much                      |
+| scroll to the end        | `scroll: end` (or `start`)              | `scroll:end`                | scrolls it to the bottom (or the top)                                                               |
+| scroll to an element     | `scroll: <element>`                     | `scroll:<element>`          | scrolls the element into view                                                                       |
+| scroll inside an element | `scroll: <element>` + `by: <pixels>`    | `scroll:<element>=<pixels>` | scrolls the scrollable box the element is in (or is) by that much; `by: end` or `start` to its edge |
+| wait                     | `wait: <element>`                       | `wait:<element>`            | waits until it is visible (up to 15 s)                                                              |
+| pause                    | `wait: <milliseconds>`                  | `wait:500`                  | waits that long (a plain number; at most 60000)                                                     |
+| wait until gone          | `gone: <element>`                       | `gone:<element>`            | waits until it is hidden (up to 15 s)                                                               |
+| go to                    | `goto: <path>`                          | `goto:<path>`               | opens another address                                                                               |
+| back, forward, reload    | `back` or `back: true`                  | `back`                      | the browser's buttons                                                                               |
+| menu                     | `menu: File>Export…`                    | `menu:File>Export…`         | chooses an item from a desktop app's menu bar                                                       |
+| screenshot               | `shot: <name>`                          | `shot:<name>`               | waits for the screen to be ready, then takes a screenshot                                           |
+
+In a page, scrolling sets the scroll position of the nearest scrollable box directly, so a list inside a phone
+layout scrolls even though the page itself doesn't. On the iOS simulator, `scroll: <element>` swipes up until the
+element is on screen, and `scroll: end` (or `start`) swipes until the screen stops changing, 15 swipes at most.
 
 A flow with no `shot` step takes one screenshot at the end. Steps that act on an element wait up to 10 seconds for
 it. Inline, `fill:` and `select:` take the text after the last `=`, so the text itself can't contain `=`; use a flow
@@ -149,14 +154,14 @@ The contact sheet then shows how far the flow got on each device.
 
 The same flow file works outside the browser. This table is the one place that says which steps work where:
 
-| Where                                | Steps that work                                                                                                                                                                                                                                           | Elements named by                                                                                      |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Electron, Tauri's UI in WebKit       | every step, as in a browser; `menu:` in Electron                                                                                                                                                                                                          | everything above                                                                                       |
-| Native Mac apps, Tauri's real window | every step but `longpress`, `back`, `forward` and `reload` ([how each is done](desktop.md#steps-in-a-mac-window))                                                                                                                                         | plain words, `role=`, `text=`, `label=`, `title=` (the whole name, any case), a point, a session's ref |
-| iOS simulator                        | `click`/`tap`, `longpress` (and `rightclick`, which becomes a long press), `drag`, `fill`, `type`, `wait` for an element or a number of ms, `gone`, `scroll` by pixels (a swipe), `back` (the navigation bar's back button), `goto` ([how](ios.md#flows)) | plain words (an accessibility label), `role=`, `text=`, `#id`, a point                                 |
+| Where                                | Steps that work                                                                                                                                                                                                                                                                                             | Elements named by                                                                                      |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Electron, Tauri's UI in WebKit       | every step, as in a browser; `menu:` in Electron                                                                                                                                                                                                                                                            | everything above                                                                                       |
+| Native Mac apps, Tauri's real window | every step but `longpress`, `back`, `forward` and `reload` ([how each is done](desktop.md#steps-in-a-mac-window))                                                                                                                                                                                           | plain words, `role=`, `text=`, `label=`, `title=` (the whole name, any case), a point, a session's ref |
+| iOS simulator                        | `click`/`tap`, `longpress` (and `rightclick`, which becomes a long press), `drag`, `fill`, `type`, `wait` for an element or a number of ms, `gone`, `scroll` by pixels (a swipe), to an element or to an edge (swipes until there), `back` (the navigation bar's back button), `goto` ([how](ios.md#flows)) | plain words (an accessibility label), `role=`, `text=`, `#id`, a point                                 |
 
-On the iOS simulator, `dblclick`, `hover`, `focus`, `press`, `select`, `scroll` to an element, `menu`, `forward` and
-`reload` aren't available, and `wait` with a number isn't a pause yet
+On the iOS simulator, `dblclick`, `hover`, `focus`, `press`, `select`, `scroll` inside an element by pixels, `menu`,
+`forward` and `reload` aren't available, and `wait` with a number isn't a pause yet
 ([status](status.md#known-limits)). CSS selectors work only in pages (browsers, Electron, Tauri's UI in WebKit).
 
 On apps, a point is in points from the top left of the window (Mac) or the screen (iOS). A flow for an app starts

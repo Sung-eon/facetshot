@@ -9,7 +9,7 @@
  * reach the focused element and the menu bar, and focus-dependent drawing looks active.
  */
 import { exec, sleep } from '../engine/procs.ts';
-import { pause, type Step } from '../flows.ts';
+import { pause, scrollEdge, type Step } from '../flows.ts';
 import type { OnScreen } from '../session.ts';
 import { helper, raise, windows, type Window } from './macos.ts';
 import { candidatesText, readable, sameRole } from '../match.ts';
@@ -194,6 +194,9 @@ export function macKey(combo: string): MacKey {
 	const order = ['command', 'shift', 'alt', 'control'] as const;
 	return { code, modifiers: order.filter((each) => modifiers.has(each)), character };
 }
+
+/** How far `scroll: end` scrolls in a Mac window: far past any end, where the system stops it. */
+const EDGE_SCROLL = 100_000;
 
 const WINDOW_BUTTONS: Record<string, string> = {
 	AXCloseButton: 'Close',
@@ -520,19 +523,23 @@ export class MacUi {
 			);
 			await this.action(option, 'AXPress');
 		} else if ('scroll' in step) {
-			if (typeof step.scroll === 'number') {
+			// An edge is a scroll far past it: the system stops at the end.
+			const edge = scrollEdge(step);
+			const amount = (by: number | string) =>
+				by === 'end' ? EDGE_SCROLL : by === 'start' ? -EDGE_SCROLL : Number(by);
+			if (typeof step.scroll === 'number' || (edge && step.by === undefined)) {
 				const window = await this.window();
 				await real(
 					'scroll',
 					window.x + window.width / 2,
 					window.y + window.height / 2,
-					step.scroll
+					amount(edge ?? step.scroll)
 				);
 			} else if (step.by !== undefined) {
-				const [x, y] = await this.point(step.scroll);
-				await real('scroll', x, y, step.by);
+				const [x, y] = await this.point(step.scroll as string);
+				await real('scroll', x, y, amount(step.by));
 			} else {
-				const { node } = await this.find(step.scroll);
+				const { node } = await this.find(step.scroll as string);
 				if (node.actions?.includes('AXScrollToVisible'))
 					await this.action(node, 'AXScrollToVisible');
 			}
