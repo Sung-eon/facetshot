@@ -268,26 +268,7 @@ export async function daemonCommand(
 			return new Promise<number>(() => {});
 		}
 		case 'status': {
-			const current = await status();
-			if (!current) {
-				process.stdout.write('Not running. It starts by itself with the next screenshot.\n');
-				return EXIT.ok;
-			}
-			process.stdout.write(
-				`Running (pid ${current.pid}), ${current.active} run${current.active === 1 ? '' : 's'} now, idle ${current.idleMinutes} min.\n`
-			);
-			for (const line of current.browsers ?? []) process.stdout.write(`  ${line}\n`);
-			for (const project of current.projects) {
-				const sessions = project.sessions ?? 0;
-				const runs = project.running - sessions;
-				const holds = [
-					runs > 0 && `${runs} run${runs === 1 ? '' : 's'}`,
-					sessions > 0 && `${sessions} session${sessions === 1 ? '' : 's'}`
-				].filter(Boolean);
-				process.stdout.write(
-					`  ${project.root}${project.root === options.root ? ' (this checkout)' : ''}${holds.length ? `: ${holds.join(', ')}` : ''}\n${project.open.map((line) => `    ${line}`).join('\n')}\n`
-				);
-			}
+			process.stdout.write(statusText(await status(), options.root));
 			return EXIT.ok;
 		}
 		case 'release': {
@@ -320,6 +301,28 @@ export async function daemonCommand(
 				EXIT.usage
 			);
 	}
+}
+
+/** What the background helper holds, per checkout, `root` marked as this one. */
+export function statusText(current: Status | undefined, root?: string): string {
+	if (!current) return 'Not running. It starts by itself with the next screenshot.\n';
+	const lines = [
+		`Running (pid ${current.pid}), ${current.active} run${current.active === 1 ? '' : 's'} now, idle ${current.idleMinutes} min.`
+	];
+	for (const line of current.browsers ?? []) lines.push(`  ${line}`);
+	for (const project of current.projects) {
+		const sessions = project.sessions ?? 0;
+		const runs = project.running - sessions;
+		const holds = [
+			runs > 0 && `${runs} run${runs === 1 ? '' : 's'}`,
+			sessions > 0 && `${sessions} session${sessions === 1 ? '' : 's'}`
+		].filter(Boolean);
+		lines.push(
+			`  ${project.root}${project.root === root ? ' (this checkout)' : ''}${holds.length ? `: ${holds.join(', ')}` : ''}`,
+			...project.open.map((line) => `    ${line}`)
+		);
+	}
+	return `${lines.join('\n')}\n`;
 }
 
 /** One line on what a release did. */

@@ -59,8 +59,10 @@ that didn't load, the request that failed, the menu that runs off the screen.
 
 - **Sheets:** one per screen. A failed cell says why; a cell with problems is badged; a changed cell (after a
   comparison) has a red outline.
-- **Summary text:** counts, the sheet paths, what failed and why, the findings grouped by screen with the element
-  they point at, and where the full results are. A failure's reason ends with what to do; read it before retrying.
+- **Summary text:** counts, what getting ready went on, the sheet paths, what failed and why, which device ×
+  variant combinations weren't covered ("Not covered"; say so in your report rather than implying all six were
+  checked), the findings grouped by screen with the element they point at, and where the full results are. A
+  failure's reason ends with what to do; read it before retrying.
 - **Session responses:** the session id, the screenshot (its size in CSS pixels for pages, points for Mac windows;
   `@x,y` in a step uses the same units), the log lines since the last response, and what can be acted on, each with
   a ref (`e18 button "Save" @195,362`). Refs come from the latest response and change when the screen does.

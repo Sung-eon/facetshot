@@ -174,7 +174,7 @@ export function keptText(kept: Kept | undefined, how: string): string {
 /** A session's logs (live with --follow), or a run's (by id, `latest`, or its folder). */
 async function logsCommand(id: string, flags: Flags): Promise<number> {
 	const least = level(flags, 'info');
-	if (/^s-[0-9a-f]+$/.test(id)) {
+	if (isSession(id)) {
 		await sessionLogs(id, {
 			follow: flags.follow === true,
 			onEntry: (entry: LogEntry) => {
@@ -185,13 +185,38 @@ async function logsCommand(id: string, flags: Flags): Promise<number> {
 		return EXIT.ok;
 	}
 	if (flags.follow) throw new UsageError("--follow is for sessions; a run's logs are finished.");
-	const { config } = await loadConfig({
-		file: typeof flags.config === 'string' ? flags.config : undefined
-	});
+	const configFile = typeof flags.config === 'string' ? flags.config : undefined;
+	for (const line of await logLines(id, least, { configFile, json: flags.json === true }))
+		process.stdout.write(`${line}\n`);
+	return EXIT.ok;
+}
+
+const isSession = (id: string) => /^s-[0-9a-f]+$/.test(id);
+
+/**
+ * The log lines of a session (so far) or a run (by id, `latest`, or its folder) at `least` and above, as the
+ * command line prints them: for people, a heading per screenshot; with `json`, one entry per line.
+ */
+export async function logLines(
+	id: string,
+	least: LogLevel,
+	options: { configFile?: string; cwd?: string; json?: boolean } = {}
+): Promise<string[]> {
+	const out: string[] = [];
+	if (isSession(id)) {
+		await sessionLogs(id, {
+			onEntry: (entry: LogEntry) => {
+				if (atLeast([entry], least).length)
+					out.push(options.json ? JSON.stringify(entry) : formatEntry(entry));
+			}
+		});
+		return out;
+	}
+	const { config } = await loadConfig({ file: options.configFile, cwd: options.cwd });
 	const state = stateDir(config);
 	const folder = [
 		id === 'latest' ? join(state, 'runs', listRuns(config)[0] ?? '-') : join(state, 'runs', id),
-		resolve(id)
+		resolve(options.cwd ?? '.', id)
 	].find((each) => existsSync(join(each, 'logs.ndjson')));
 	if (!folder)
 		throw new UsageError(
@@ -209,17 +234,20 @@ async function logsCommand(id: string, flags: Flags): Promise<number> {
 			text: string;
 		};
 		if (!atLeast([{ ...entry, seq: 0, at: 0 }], least).length) continue;
-		if (flags.json) {
-			process.stdout.write(`${line}\n`);
+		if (options.json) {
+			out.push(line);
 			continue;
 		}
 		if (entry.of !== group) {
 			group = entry.of;
-			process.stdout.write(`\n== ${group}\n`);
+			out.push('', `== ${group}`);
 		}
-		process.stdout.write(
-			`${formatEntry({ ...entry, seq: 0, at: Date.parse(entry.at) }, entry.of === 'servers' ? null : undefined)}\n`
+		out.push(
+			formatEntry(
+				{ ...entry, seq: 0, at: Date.parse(entry.at) },
+				entry.of === 'servers' ? null : undefined
+			)
 		);
 	}
-	return EXIT.ok;
+	return out;
 }

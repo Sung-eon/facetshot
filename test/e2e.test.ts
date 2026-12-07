@@ -83,8 +83,10 @@ test('the MCP server answers check, capture and inspect over stdio', async () =>
 			'check',
 			'close',
 			'compare',
+			'helper',
 			'inspect',
 			'list',
+			'logs',
 			'open'
 		]);
 
@@ -105,6 +107,12 @@ test('the MCP server answers check, capture and inspect over stdio', async () =>
 		expect(
 			Buffer.from(parts.find((part) => part.type === 'image')!.data!, 'base64').length
 		).toBeLessThan(1_000_000);
+		const data = captured.structuredContent as { coverage: { missing: unknown[] } };
+		expect(data.coverage.missing).toEqual([]);
+
+		const logs = await client.callTool({ name: 'logs', arguments: { level: 'debug' } });
+		expect((logs.content as { text: string }[])[0].text).not.toContain('No logs');
+		expect(logs.isError).toBeFalsy();
 
 		const inspected = await client.callTool({
 			name: 'inspect',

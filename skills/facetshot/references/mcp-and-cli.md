@@ -12,16 +12,18 @@ MCP tools when you have them; they return images you can see. The command line p
 
 ## The tools at a glance
 
-| Tool      | Does                                                                                      | Changes anything?                                   |
-| --------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `list`    | lists devices, variants, profiles, flows, checks, recent runs or open sessions            | no                                                  |
-| `check`   | opens screens and reads them for problems; no screenshots                                 | builds, starts servers, makes test data; runs steps |
-| `capture` | takes screenshots; returns one contact sheet per screen and a summary                     | the same as `check`                                 |
-| `compare` | repeats the last request (or the targets given) and returns only the sheets that changed  | the same as `check`                                 |
-| `inspect` | returns screenshots from a run at full size, or part of one, with their problems and logs | no                                                  |
-| `open`    | opens one screen and keeps it open (a session)                                            | the same as `check`                                 |
-| `act`     | does steps in a session, then shows the screen again; with no steps it just looks again   | whatever the steps do, as the signed-in user        |
-| `close`   | closes a session, optionally saving the steps that worked as a flow file                  | writes the flow file when asked                     |
+| Tool      | Does                                                                                      | Changes anything?                                    |
+| --------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `list`    | lists devices, variants, profiles, flows, checks, recent runs or open sessions            | no                                                   |
+| `check`   | opens screens and reads them for problems; no screenshots                                 | builds, starts servers, makes test data; runs steps  |
+| `capture` | takes screenshots; returns one contact sheet per screen and a summary                     | the same as `check`                                  |
+| `compare` | repeats the last request (or the targets given) and returns only the sheets that changed  | the same as `check`                                  |
+| `inspect` | returns screenshots from a run at full size, or part of one, with their problems and logs | no                                                   |
+| `open`    | opens one screen and keeps it open (a session)                                            | the same as `check`                                  |
+| `act`     | does steps in a session, then shows the screen again; with no steps it just looks again   | whatever the steps do, as the signed-in user         |
+| `close`   | closes a session, optionally saving the steps that worked as a flow file                  | writes the flow file when asked                      |
+| `logs`    | a run's or a session's log lines at a level and above (`facetshot logs`)                  | no                                                   |
+| `helper`  | `status`: what the background helper holds; `release`: let go of this checkout's part     | `release` stops this checkout's servers and sessions |
 
 ## Parameters shared by capture, check and compare
 

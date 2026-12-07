@@ -5,7 +5,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Finding, Manifest } from '../types.ts';
+import type { CellResult, Finding, Manifest } from '../types.ts';
 import { writeReport } from './report.ts';
 
 export const MANIFEST_SCHEMA = 'https://unpkg.com/facetshot/schema/manifest.v1.json';
@@ -88,6 +88,48 @@ export function readyLine(manifest: Pick<Manifest, 'timings' | 'prepareMs'>): st
 	return parts.length ? `Getting ready: ${parts.join(', ')}` : undefined;
 }
 
+/** A device × variant the run asked for that has no screenshot showing it as asked, and why. */
+export interface Gap {
+	device: string;
+	variant: string;
+	why: string;
+}
+
+/**
+ * What the run didn't cover, from its cells: each device × variant with no screenshot taken (every cell failed or was
+ * skipped), and each whose screenshots were taken without some of the variant's settings ("Not applied" notes).
+ * A combination that only some screens missed is said with how many.
+ */
+export function coverageGaps(manifest: Pick<Manifest, 'cells'>): Gap[] {
+	const byCombo = new Map<string, CellResult[]>();
+	for (const cell of manifest.cells) {
+		const key = `${cell.device}\n${cell.variant}`;
+		byCombo.set(key, [...(byCombo.get(key) ?? []), cell]);
+	}
+	const gaps: Gap[] = [];
+	for (const [key, cells] of byCombo) {
+		const [device, variant] = key.split('\n') as [string, string];
+		const missed = cells.filter((cell) => cell.status !== 'ok');
+		if (missed.length) {
+			const reason = missed[0]!.error ?? missed[0]!.status;
+			gaps.push({
+				device,
+				variant,
+				why:
+					missed.length === cells.length
+						? `no screenshot: ${reason}`
+						: `${missed.length} of ${cells.length} screens missing: ${reason}`
+			});
+			continue;
+		}
+		const note = cells
+			.flatMap((cell) => cell.notes ?? [])
+			.find((each) => each.startsWith('Not applied'));
+		if (note) gaps.push({ device, variant, why: note });
+	}
+	return gaps;
+}
+
 export function summarize(
 	manifest: Manifest,
 	options: { absolute?: boolean; maxLines?: number } = {}
@@ -131,6 +173,23 @@ export function summarize(
 				`  ${where.length > 3 ? `${where.slice(0, 3).join(', ')} +${where.length - 3}` : where.join(', ')}: ${reason}`
 			);
 		}
+	}
+
+	const gaps = coverageGaps(manifest);
+	if (gaps.length) {
+		lines.push(
+			'',
+			`Not covered (${gaps.length} of ${manifest.devices.length * manifest.variants.length} device × variant):`
+		);
+		// A failure's reason is said under Failed already.
+		for (const gap of gaps.slice(0, 8))
+			lines.push(
+				`  ${gap.device}/${gap.variant}: ${gap.why.startsWith('Not applied') ? gap.why : gap.why.split(':')[0]}`
+			);
+		if (gaps.length > 8)
+			lines.push(
+				`  …and ${gaps.length - 8} more: coverage in the MCP result, or the cells in manifest.json`
+			);
 	}
 
 	const findings = groupFindings(manifest);

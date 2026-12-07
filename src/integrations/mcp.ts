@@ -21,7 +21,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { loadConfig } from '../config.ts';
 import { explain } from '../errors.ts';
-import { groupFindings, summarize } from '../output/manifest.ts';
+import { coverageGaps, groupFindings, summarize } from '../output/manifest.ts';
 import { crop, encodePng, fit, readPng } from '../output/image.ts';
 import { allDevices } from '../plan.ts';
 import { listing, LISTS } from '../listing.ts';
@@ -88,6 +88,8 @@ function runData(manifest: Manifest): Record<string, unknown> {
 		out: manifest.out,
 		counts: manifest.counts,
 		errors: manifest.errors,
+		coverage: { missing: coverageGaps(manifest) },
+		timings: manifest.timings,
 		screens: manifest.screens.map((screen) => ({
 			...screen,
 			sheet: screen.sheet ? join(manifest.out, screen.sheet) : undefined
@@ -628,6 +630,78 @@ export function createServer(): McpServer {
 						{
 							type: 'text',
 							text: `Closed ${answer.closed}.${answer.saved ? ` Steps saved to ${answer.saved}; capture it with targets: ["${args.saveAs}"].` : ''} ${keptText(kept, 'keep: "<folder>"')}`
+						}
+					]
+				};
+			} catch (error) {
+				return failure(error);
+			}
+		}
+	);
+
+	server.registerTool(
+		'logs',
+		{
+			title: 'Read logs',
+			description:
+				"What the app, its pages and its servers logged in a run or a session, at a level and above: the latest run by default. The same as the logs line of capture's summary, for when that summary's excerpt isn't enough (a server error's stack, what led up to a failure).",
+			inputSchema: {
+				of: z
+					.string()
+					.default('latest')
+					.describe('"latest" (the last run), a run id, or a session id ("s-1a2b3c").'),
+				level: z
+					.enum(['debug', 'info', 'warn', 'error'])
+					.default('info')
+					.describe('The least level shown. "debug" adds the lines hidden by default.'),
+				last: z
+					.number()
+					.int()
+					.positive()
+					.default(200)
+					.describe('At most this many lines, the last ones.')
+			},
+			annotations: { readOnlyHint: true, openWorldHint: false }
+		},
+		async (args) => {
+			try {
+				const { logLines } = await import('../session-cli.ts');
+				const lines = await logLines(args.of, args.level, { configFile: configFile(), cwd: cwd() });
+				const shown = lines.slice(-args.last);
+				const text = lines.length
+					? `${lines.length > shown.length ? `(the last ${shown.length} of ${lines.length} lines)\n` : ''}${shown.join('\n')}`
+					: `No lines at ${args.level} or above in ${args.of}.`;
+				return { content: [{ type: 'text', text }] };
+			} catch (error) {
+				return failure(error);
+			}
+		}
+	);
+
+	server.registerTool(
+		'helper',
+		{
+			title: 'The background helper',
+			description:
+				"The background helper keeps servers, browsers, simulators and test data running between runs, shared by every checkout on this machine. status: what it holds, per checkout. release: lets go of this checkout's servers, sessions and simulators (when done, or to start them afresh after a rebuild), leaving other checkouts' alone; the helper stops once nothing uses it.",
+			inputSchema: {
+				action: z.enum(['status', 'release'])
+			},
+			annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+		},
+		async (args) => {
+			try {
+				const { callerRoot, releaseCheckout, releasedText, status, statusText } =
+					await import('../daemon/client.ts');
+				const root = await callerRoot(configFile(), cwd());
+				if (args.action === 'status')
+					return { content: [{ type: 'text', text: statusText(await status(), root) }] };
+				const released = await releaseCheckout(root);
+				return {
+					content: [
+						{
+							type: 'text',
+							text: released ? releasedText(released) : 'Not running; nothing to let go of.'
 						}
 					]
 				};

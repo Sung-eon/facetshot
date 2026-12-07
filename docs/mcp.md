@@ -42,7 +42,8 @@ Takes screenshots and returns a summary and one contact sheet per screen.
 
 **Returns** the summary as text (counts, sheet paths, failures, findings), then one JPEG contact sheet per screen (at
 most 4; the rest are named in a text line), and `structuredContent` with the run id, folder, counts, screens, grouped
-findings and log file paths.
+findings, log file paths, `timings` (what getting ready went on) and `coverage.missing`: each device × variant asked
+for that has no screenshot, or whose screenshots were taken without some of the variant's settings, with `why`.
 
 | Parameter  | Type               | Meaning                                                                                                                                                                                     |
 | ---------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -160,9 +161,31 @@ steps are ignored.
 | `saveAs`  | string           | a flow file for the steps that worked: `flows/x.yaml` (`.yaml`, `.yml` or `.json`, inside the project, relative to the MCP server's folder, `FACETSHOT_CWD`) |
 | `keep`    | string           | a new or empty folder (relative to the same folder) to copy the session's screenshots and log into; without it they are deleted ([Sessions](sessions.md))    |
 
+## `logs`
+
+What a run's pages and servers, or a session, logged: `facetshot logs` as a tool.
+
+| Parameter | Type                               | Meaning                                             |
+| --------- | ---------------------------------- | --------------------------------------------------- |
+| `of`      | string                             | `latest` (the default), a run id, or a session id   |
+| `level`   | `debug`, `info`, `warn` or `error` | the least level shown. Default `info`               |
+| `last`    | number                             | at most this many lines, the last ones. Default 200 |
+
+**Returns** the lines as text, a heading per screenshot.
+
+## `helper`
+
+The [background helper](concepts.md#the-background-helper): `facetshot daemon status` and `daemon release` as a tool.
+
+| Parameter | Type                  | Meaning                                                                                                      |
+| --------- | --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `action`  | `status` or `release` | `status`: what it holds, per checkout. `release`: let go of this checkout's servers, sessions and simulators |
+
+`daemon stop` and `clean` stay on the command line: they affect other checkouts or delete files.
+
 ## Tool hints
 
-MCP clients use hints to decide which tools to run without asking. facetshot marks `inspect` and `list` as read-only.
+MCP clients use hints to decide which tools to run without asking. facetshot marks `inspect`, `list` and `logs` as read-only.
 `capture`, `check` and `compare` are not read-only, because they build the app, start servers, make test data, and
 their `steps` can click anything. The tools that load pages (`capture`, `check`, `compare`, `open` and `act`) are
 marked open-world, since a page can reach any site. Only `act` is marked destructive; but `steps` in `capture`,

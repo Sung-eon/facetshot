@@ -212,7 +212,9 @@ Exit code 4 that isn't from a second Ctrl-C is worth reporting as a bug.
 
 Three things don't change the exit code: problems found by checks, changes found by comparing, and screenshots taken
 after the page didn't become ready in time. The last are marked `readyTimedOut: true` in `manifest.json`, and the
-summary lists them under "Taken before the screen settled". To fail a CI job on any of these, read the manifest
+summary lists them under "Taken before the screen settled". Under "Not covered", the summary names each device ×
+variant the run asked for that has no screenshot, or whose screenshots were taken without some of the variant's
+settings (large text in a Mac window, say). To fail a CI job on any of these, read the manifest
 ([Failing a job](ci.md#failing-a-job)).
 
 ## Environment variables
