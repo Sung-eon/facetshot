@@ -67,6 +67,40 @@ export interface RunMessage {
 	env?: Record<string, string | undefined>;
 }
 
+/** Which checkout asks to stop the helper or let go of what it holds; `force` stops it even while others work. */
+export interface ReleaseMessage {
+	root?: string;
+	force?: boolean;
+}
+
+/** What a release let go of, and what other checkouts still hold. */
+export interface Released {
+	sessions: number;
+	projects: number;
+	/** Runs from this checkout still going: what they hold is let go when they end. */
+	busy: number;
+	/** Other checkouts with a run or a session going. */
+	others: string[];
+	/** True when nothing was left and the helper is stopping. */
+	stopping: boolean;
+}
+
+/**
+ * The checkouts, other than `root`, that have a run or a session going: what stopping the helper would cut off.
+ * Projects only kept warm (servers, browsers, test data with nothing running) don't count; they start again.
+ */
+export function heldByOthers(
+	projects: { root: string; running: number }[],
+	sessions: { root: string }[],
+	root: string | undefined
+): string[] {
+	const roots = [
+		...projects.filter((each) => each.running > 0).map((each) => each.root),
+		...sessions.map((each) => each.root)
+	];
+	return [...new Set(roots.filter((each) => each !== root))].sort();
+}
+
 /** A line of the stream a run answers with. */
 export type Event =
 	| { type: 'log'; message: string }
@@ -292,6 +326,37 @@ export async function serve(): Promise<void> {
 			await retire(held.project);
 	};
 
+	/**
+	 * Lets go of what one checkout holds: its sessions close, and its projects' servers, test data and simulators with
+	 * them. A run from it still going keeps its project until it ends. With nothing left anywhere, the helper stops.
+	 */
+	const release = async (root: string | undefined): Promise<Released> => {
+		let closed = 0;
+		for (const [id, { project: owner }] of sessions)
+			if (owner.root === root) {
+				await endSession(id);
+				closed += 1;
+			}
+		let retired = 0;
+		let busy = 0;
+		for (const [key, each] of projects) {
+			if (each.root !== root) continue;
+			if (each.running > 0) busy += each.running;
+			else {
+				projects.delete(key);
+				await retire(each);
+				retired += 1;
+			}
+		}
+		const others = heldByOthers(
+			[...projects.values()],
+			[...sessions.values()].map((each) => each.project),
+			root
+		);
+		const stopping = projects.size === 0 && sessions.size === 0 && active === 0;
+		return { sessions: closed, projects: retired, busy, others, stopping };
+	};
+
 	const held = (id: string | undefined) => {
 		const found = id ? sessions.get(id) : undefined;
 		if (!found) {
@@ -410,6 +475,7 @@ export async function serve(): Promise<void> {
 							root: each.root,
 							settings: each.stamp,
 							running: each.running,
+							sessions: [...sessions.values()].filter((held) => held.project === each).length,
 							open: each.runtime.describe()
 						}))
 					})
@@ -448,9 +514,26 @@ export async function serve(): Promise<void> {
 					response.end(JSON.stringify({ message: explain(error), exitCode: 2 }));
 				}
 			} else if (request.method === 'POST' && request.url === '/stop') {
+				const body = JSON.parse((await read(request)) || '{}') as ReleaseMessage;
+				const others = heldByOthers(
+					[...projects.values()],
+					[...sessions.values()].map((held) => held.project),
+					body.root
+				);
+				if (others.length && !body.force) {
+					response.writeHead(409, { 'Content-Type': 'application/json' });
+					response.end(JSON.stringify({ others }));
+					return;
+				}
 				response.writeHead(200);
 				response.end('stopping');
 				stopWhenIdle('asked to stop');
+			} else if (request.method === 'POST' && request.url === '/release') {
+				const body = JSON.parse((await read(request)) || '{}') as ReleaseMessage;
+				const answer = await release(body.root);
+				response.writeHead(200, { 'Content-Type': 'application/json' });
+				response.end(JSON.stringify(answer));
+				if (answer.stopping) stopWhenIdle('the last checkout let go');
 			} else {
 				response.writeHead(stopping ? 503 : 404);
 				response.end();

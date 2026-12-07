@@ -131,8 +131,10 @@ restart the agent.
 | the sign-in page or a spinner in every screenshot                    | a persona or a ready rule is missing; see above                                                                                           |
 
 `facetshot logs latest --level warn` and `.facetshot/logs/` (build and server output) usually say why.
-`facetshot clean` stops everything facetshot started for the project and removes its runs, logs, saved sign-ins
-and test data.
+`facetshot clean` stops everything facetshot started for this checkout and removes its runs, logs, saved sign-ins
+and test data; other checkouts and agents sharing the background helper are left alone. When you are done,
+`facetshot daemon release` lets go of this checkout's servers, sessions and simulators. Don't use
+`daemon stop --force` or `clean --machine`: they stop other agents' work.
 
 ## When to stop and ask
 

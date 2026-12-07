@@ -99,7 +99,8 @@ export async function uninstall(options: {
 		}
 	}
 
-	if (daemon) await daemonCommand('stop');
+	// Asked for and confirmed above: it goes even while other checkouts use it.
+	if (daemon) await daemonCommand('stop', { root, force: true });
 	await deleteSimulators(simulators, say);
 	for (const each of undo) each.apply();
 	if (projectState) rmSync(state, { recursive: true, force: true });

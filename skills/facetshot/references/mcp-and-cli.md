@@ -93,7 +93,7 @@ Installed for the user, run it as `facetshot …`; installed in a project or not
 | `facetshot setup [--browser webkit,firefox]`                     | installs the browsers facetshot needs, then runs `doctor`          |
 | `facetshot doctor`                                               | checks the machine and project, and says how to fix what's missing |
 | `facetshot uninstall [--browsers] [--yes]`                       | removes facetshot from the machine and project (only when asked)   |
-| `facetshot daemon status\|stop`, `facetshot clean`               | the background helper; remove runs, test data and what's running   |
+| `facetshot daemon status\|release\|stop`, `facetshot clean`      | the background helper; let go of this checkout's part; clean it up |
 
 Options: `--on` (devices), `--as` (variants), `--browser`, `-p/--profile`, `--diff` / `--diff=<name>` (compare with
 the previous run, or a baseline or run id), `--checks a,b|all`, `--do <step>` (repeatable), `--out <folder>`,

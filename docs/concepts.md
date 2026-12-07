@@ -133,7 +133,8 @@ see what it holds, or to stop it:
 
 ```sh
 facetshot daemon status
-facetshot daemon stop
+facetshot daemon release   # let go of this checkout's servers, sessions and simulators
+facetshot daemon stop      # stop it, unless another checkout is working through it
 ```
 
 It is the "daemon" in `facetshot daemon`, `--no-daemon` and `FACETSHOT_NO_DAEMON`. `--no-daemon` does everything in

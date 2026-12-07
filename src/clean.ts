@@ -1,24 +1,46 @@
 /**
- * `facetshot clean`: puts the machine back as it was — the daemon and everything it holds stopped, test data
- * removed, screenshots and caches deleted, facetshot's own simulators deleted. Baselines stay unless `--all`.
+ * `facetshot clean`: puts this checkout back as it was. What the background helper holds for it (servers, sessions,
+ * test data, simulators) is let go, leftover test data removed, and its runs, logs and saved sign-ins deleted;
+ * baselines stay unless `--all`. Other checkouts and agents sharing the helper are left alone.
+ *
+ * `--machine` also stops the helper and deletes the shared caches and facetshot's own simulators, which every checkout
+ * uses; it refuses while another checkout has a run or a session going, unless `--force`.
  */
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { homeFolder, loadConfig } from './config.ts';
-import { EXIT, explain } from './errors.ts';
+import { EnvironmentError, EXIT, explain } from './errors.ts';
 import { newContext, startServices, stateDir } from './run.ts';
 import { Runtime } from './engine/runtime.ts';
 import { Pool } from './engine/scheduler.ts';
 import { removeAllFixtures } from './fixtures.ts';
 
-export async function clean(options: { configFile?: string; all?: boolean }): Promise<number> {
+export async function clean(options: {
+	configFile?: string;
+	all?: boolean;
+	machine?: boolean;
+	force?: boolean;
+}): Promise<number> {
 	const say = (line: string) => process.stdout.write(`${line}\n`);
-	const { daemonCommand, status } = await import('./daemon/client.ts');
-	if (await status()) {
-		await daemonCommand('stop');
+	const { othersText, releaseCheckout, releasedText, stopDaemon } =
+		await import('./daemon/client.ts');
+	const { config, root } = await loadConfig({ file: options.configFile });
+	if (options.machine) {
+		const { stopped, others } = await stopDaemon(root, options.force);
+		if (!stopped)
+			throw new EnvironmentError(
+				`${othersText(others)} Nothing was cleaned.`,
+				'facetshot clean (without --machine) cleans this checkout alone; --machine --force stops their work too.'
+			);
+	} else {
+		const released = await releaseCheckout(root);
+		if (released?.busy)
+			throw new EnvironmentError(
+				`A run from this checkout is still going, so nothing was cleaned.`,
+				'Wait for it to end (facetshot daemon status shows it), then clean.'
+			);
+		if (released) say(releasedText(released));
 	}
-
-	const { config } = await loadConfig({ file: options.configFile });
 	const state = stateDir(config);
 
 	// Test data a crashed run left: removing it may need the project's services (an API), so start them for this.
@@ -65,8 +87,9 @@ export async function clean(options: { configFile?: string; all?: boolean }): Pr
 	say(
 		`Removed runs, logs and saved sign-ins in ${state}${options.all ? ' (baselines too)' : ' (baselines kept; --all removes them)'}.`
 	);
+	if (!options.machine) return EXIT.ok;
 	rmSync(join(homeFolder(), 'cache'), { recursive: true, force: true });
-
+	say(`Removed the shared build cache in ${join(homeFolder(), 'cache')}.`);
 	await deleteSimulators(await ownSimulatorList(), say);
 	return EXIT.ok;
 }

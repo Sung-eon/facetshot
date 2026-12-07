@@ -88,8 +88,10 @@ Allow it, or have the app read `FACETSHOT_WINDOW_SIZE` itself ([Desktop apps](de
 
 ## Something is still running
 
-`facetshot daemon status` shows what the background helper holds. `facetshot daemon stop` closes it all, and
-`facetshot clean` also removes runs, caches, leftover test data and facetshot's simulators.
+`facetshot daemon status` shows what the background helper holds, per checkout. `facetshot daemon release` closes
+this checkout's servers, sessions and simulators, and `facetshot clean` also removes its runs and leftover test data.
+Neither touches other checkouts. `facetshot daemon stop` closes it all (refused while another checkout is working
+through it), and `facetshot clean --machine` also empties the shared caches and deletes facetshot's simulators.
 
 ## It waits for a lock
 

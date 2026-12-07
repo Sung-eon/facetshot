@@ -120,6 +120,9 @@ died is taken over. Electron launches aren't locked across runs and sessions; se
   different code, newer or older, the helper is stopped and replaced. If it is busy (a run in progress or a session
   open), the client waits up to five minutes for it to finish first. Only if it is still busy then does a run happen
   in the client's own process, outside the shared limits; a session can't be opened until the helper is free.
+- Each checkout's part (its servers, sessions, test data and simulators) can be let go of on its own with
+  `facetshot daemon release` or `facetshot clean`; when no checkout is left, the helper stops. `facetshot daemon stop`
+  is refused while another checkout has a run or a session going, unless `--force`.
 - After 15 minutes without runs or sessions (`FACETSHOT_IDLE_MINUTES`), the helper stops. A project that hasn't been
   used for 15 minutes gives up its servers even while other projects keep the helper busy.
 - Browsers are shared: one per engine for every project, each screenshot and session in a browser context of its

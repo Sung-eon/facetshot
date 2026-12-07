@@ -137,8 +137,10 @@ Usage
   facetshot uninstall [--browsers] [--yes]              remove facetshot from this machine and project (asks first)
   facetshot mcp                                         run as an MCP server over stdio (for AI agents)
   facetshot baseline save|list|rm <name>                keep a run to compare against later
-  facetshot daemon status|stop                          the background helper that keeps browsers and servers running
-  facetshot clean                                       remove runs, test data, and anything left running
+  facetshot daemon status|release|stop [--force]       the background helper that keeps browsers and servers running;
+                                                        release lets go of this checkout's servers, sessions, simulators
+  facetshot clean [--all] [--machine [--force]]         remove this checkout's runs, test data and saved sign-ins;
+                                                        --machine also the shared caches and facetshot's simulators
 
 Sessions (a page kept open to work step by step)
   facetshot open <target> [--on device] [--as variant]  open a page; prints its id, a screenshot, logs and what's clickable
@@ -420,8 +422,11 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
 			return EXIT.ok;
 		}
 		case 'daemon': {
-			const { daemonCommand } = await import('./daemon/client.ts');
-			return daemonCommand(positional[0] ?? 'status');
+			const { callerRoot, daemonCommand } = await import('./daemon/client.ts');
+			return daemonCommand(positional[0] ?? 'status', {
+				root: await callerRoot(typeof flags.config === 'string' ? flags.config : undefined),
+				force: flags.force === true
+			});
 		}
 		case 'open':
 		case 'act':
@@ -435,7 +440,9 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
 			const { clean } = await import('./clean.ts');
 			return clean({
 				configFile: typeof flags.config === 'string' ? flags.config : undefined,
-				all: flags.all === true
+				all: flags.all === true,
+				machine: flags.machine === true,
+				force: flags.force === true
 			});
 		}
 		default:

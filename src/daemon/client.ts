@@ -11,7 +11,13 @@ import { homeFolder, loadConfig } from '../config.ts';
 import { EXIT, FacetshotError } from '../errors.ts';
 import type { CellResult, Manifest } from '../types.ts';
 import type { RunRequest } from '../run.ts';
-import { SOCKET, type Event, type SessionMessage } from './server.ts';
+import {
+	SOCKET,
+	type Event,
+	type Released,
+	type ReleaseMessage,
+	type SessionMessage
+} from './server.ts';
 import type { SessionInfo } from '../session.ts';
 import type { LogEntry } from '../logs.ts';
 import { codeStamp } from './stamp.ts';
@@ -28,7 +34,7 @@ interface Status {
 	idleMinutes: number;
 	/** The shared browsers that are running. */
 	browsers?: string[];
-	projects: { root: string; running: number; open: string[] }[];
+	projects: { root: string; running: number; sessions?: number; open: string[] }[];
 }
 
 function call(
@@ -214,7 +220,47 @@ export async function runViaDaemon(request: RunRequest, options: ClientOptions):
 	});
 }
 
-export async function daemonCommand(action: string): Promise<number> {
+/**
+ * The checkout a command speaks for: the folder its config is in (or the folder itself without one). What the helper
+ * holds is kept per checkout, so this decides what `release` lets go of and whose work `stop` would cut off.
+ */
+export async function callerRoot(configFile?: string, cwd = process.cwd()): Promise<string> {
+	try {
+		return (await loadConfig({ file: configFile, cwd })).root;
+	} catch {
+		return cwd;
+	}
+}
+
+/** Lets go of what this checkout holds in the helper; undefined when no helper is running. */
+export async function releaseCheckout(root: string): Promise<Released | undefined> {
+	if (!(await status())) return undefined;
+	const { text } = await call('POST', '/release', { root } satisfies ReleaseMessage, 120_000);
+	return JSON.parse(text) as Released;
+}
+
+/** Stops the helper. Refused (the other checkouts are returned) while another checkout has a run or session going. */
+export async function stopDaemon(
+	root: string | undefined,
+	force = false
+): Promise<{ stopped: boolean; others: string[] }> {
+	if (!(await status())) return { stopped: true, others: [] };
+	const answer = await call('POST', '/stop', { root, force } satisfies ReleaseMessage);
+	if (answer.status === 409)
+		return { stopped: false, others: (JSON.parse(answer.text) as { others: string[] }).others };
+	await waitUntil(async () => !(await status()), 70_000, { every: 250 });
+	return { stopped: true, others: [] };
+}
+
+/** The words for other checkouts' work that a stop would cut off. */
+export function othersText(others: string[]): string {
+	return `Other checkouts are working through the background helper: ${others.join(', ')}.`;
+}
+
+export async function daemonCommand(
+	action: string,
+	options: { root?: string; force?: boolean } = {}
+): Promise<number> {
 	switch (action) {
 		case 'serve': {
 			const { serve } = await import('./server.ts');
@@ -232,19 +278,36 @@ export async function daemonCommand(action: string): Promise<number> {
 			);
 			for (const line of current.browsers ?? []) process.stdout.write(`  ${line}\n`);
 			for (const project of current.projects) {
+				const sessions = project.sessions ?? 0;
+				const runs = project.running - sessions;
+				const holds = [
+					runs > 0 && `${runs} run${runs === 1 ? '' : 's'}`,
+					sessions > 0 && `${sessions} session${sessions === 1 ? '' : 's'}`
+				].filter(Boolean);
 				process.stdout.write(
-					`  ${project.root}\n${project.open.map((line) => `    ${line}`).join('\n')}\n`
+					`  ${project.root}${project.root === options.root ? ' (this checkout)' : ''}${holds.length ? `: ${holds.join(', ')}` : ''}\n${project.open.map((line) => `    ${line}`).join('\n')}\n`
 				);
 			}
 			return EXIT.ok;
 		}
-		case 'stop': {
-			if (!(await status())) {
-				process.stdout.write('Not running.\n');
+		case 'release': {
+			const root = options.root ?? process.cwd();
+			const released = await releaseCheckout(root);
+			if (!released) {
+				process.stdout.write('Not running; nothing to let go of.\n');
 				return EXIT.ok;
 			}
-			await call('POST', '/stop');
-			await waitUntil(async () => !(await status()), 70_000, { every: 250 });
+			process.stdout.write(`${releasedText(released)}\n`);
+			return EXIT.ok;
+		}
+		case 'stop': {
+			const { stopped, others } = await stopDaemon(options.root, options.force);
+			if (!stopped) {
+				process.stdout.write(
+					`${othersText(others)} Not stopped.\n→ facetshot daemon release lets go of this checkout's servers, sessions and simulators; daemon stop --force stops it for everyone.\n`
+				);
+				return EXIT.environment;
+			}
 			process.stdout.write(
 				'Stopped. Servers, browsers, simulators and test data it held are closed.\n'
 			);
@@ -253,10 +316,25 @@ export async function daemonCommand(action: string): Promise<number> {
 		default:
 			throw new FacetshotError(
 				`Unknown daemon action "${action}".`,
-				'Use status or stop.',
+				'Use status, release or stop.',
 				EXIT.usage
 			);
 	}
+}
+
+/** One line on what a release did. */
+export function releasedText(released: Released): string {
+	const parts = [
+		`Let go of this checkout's ${released.projects ? 'servers, test data and simulators' : 'nothing (it held nothing)'}${released.sessions ? ` and ${released.sessions} session${released.sessions === 1 ? '' : 's'}` : ''}.`
+	];
+	if (released.busy)
+		parts.push(
+			`${released.busy} run${released.busy === 1 ? '' : 's'} from this checkout still going keep${released.busy === 1 ? 's' : ''} what ${released.busy === 1 ? 'it uses' : 'they use'} until ${released.busy === 1 ? 'it ends' : 'they end'}.`
+		);
+	if (released.stopping)
+		parts.push('Nothing else was using the background helper, so it is stopping.');
+	else if (released.others.length) parts.push(`Still in use by ${released.others.join(', ')}.`);
+	return parts.join(' ');
 }
 
 /** Sessions live in the daemon; this asks it, starting one with this code if none is running. */

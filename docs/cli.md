@@ -3,28 +3,28 @@
 Commands are written `facetshot …`, as typed after a global install. Without installing, or with facetshot in your
 project, type `bunx facetshot …` ([Installing](#installing-updating-and-removing)).
 
-| Command                                     | What it does                                                        |
-| ------------------------------------------- | ------------------------------------------------------------------- |
-| `facetshot <targets…> [options]`            | takes screenshots and prints a short summary                        |
-| `facetshot -p <profile>`                    | takes the profile's own targets (a batch you run again and again)   |
-| `facetshot check <targets…> [options]`      | reads screens for problems, without screenshots                     |
-| `facetshot diff [against]`                  | repeats the last command and shows what changed                     |
-| `facetshot list [what]`                     | devices, variants, profiles, flows, checks, runs or sessions        |
-| `facetshot init [--url …] [--agent …]`      | writes a starter config and connects an agent                       |
-| `facetshot setup [--browser …]`             | installs the browsers facetshot uses, then runs `doctor`            |
-| `facetshot doctor`                          | checks this machine and project, and says how to fix what's missing |
-| `facetshot uninstall [--browsers] [--yes]`  | removes facetshot and what it made from this machine and project    |
-| `facetshot mcp`                             | runs the MCP server over standard input and output                  |
-| `facetshot baseline save\|list\|rm <name>`  | keeps a run to compare with later                                   |
-| `facetshot daemon status\|stop`             | shows or stops the background helper                                |
-| `facetshot clean [--all]`                   | removes runs, test data and simulators, and stops everything        |
-| `facetshot open <target> [--on d] [--as v]` | opens a page or app window to use step by step (a session)          |
-| `facetshot act <id> <step…>`                | does steps in a session, then shows it again                        |
-| `facetshot look <id>`                       | shows a session again                                               |
-| `facetshot close <id> [--save file]`        | closes a session, optionally keeping its steps as a flow            |
-| `facetshot logs <id\|run\|latest>`          | prints a run's logs, or a session's (live with `--follow`)          |
-| `facetshot --help`, `-h`                    | prints the commands, steps and targets in short                     |
-| `facetshot --version`, `-v`                 | prints the version                                                  |
+| Command                                     | What it does                                                                  |
+| ------------------------------------------- | ----------------------------------------------------------------------------- |
+| `facetshot <targets…> [options]`            | takes screenshots and prints a short summary                                  |
+| `facetshot -p <profile>`                    | takes the profile's own targets (a batch you run again and again)             |
+| `facetshot check <targets…> [options]`      | reads screens for problems, without screenshots                               |
+| `facetshot diff [against]`                  | repeats the last command and shows what changed                               |
+| `facetshot list [what]`                     | devices, variants, profiles, flows, checks, runs or sessions                  |
+| `facetshot init [--url …] [--agent …]`      | writes a starter config and connects an agent                                 |
+| `facetshot setup [--browser …]`             | installs the browsers facetshot uses, then runs `doctor`                      |
+| `facetshot doctor`                          | checks this machine and project, and says how to fix what's missing           |
+| `facetshot uninstall [--browsers] [--yes]`  | removes facetshot and what it made from this machine and project              |
+| `facetshot mcp`                             | runs the MCP server over standard input and output                            |
+| `facetshot baseline save\|list\|rm <name>`  | keeps a run to compare with later                                             |
+| `facetshot daemon status\|release\|stop`    | shows the background helper, lets go of this checkout's part, stops it        |
+| `facetshot clean [--all] [--machine]`       | removes this checkout's runs and test data; `--machine` the shared caches too |
+| `facetshot open <target> [--on d] [--as v]` | opens a page or app window to use step by step (a session)                    |
+| `facetshot act <id> <step…>`                | does steps in a session, then shows it again                                  |
+| `facetshot look <id>`                       | shows a session again                                                         |
+| `facetshot close <id> [--save file]`        | closes a session, optionally keeping its steps as a flow                      |
+| `facetshot logs <id\|run\|latest>`          | prints a run's logs, or a session's (live with `--follow`)                    |
+| `facetshot --help`, `-h`                    | prints the commands, steps and targets in short                               |
+| `facetshot --version`, `-v`                 | prints the version                                                            |
 
 `fshot` is a shorter name for the same command. Targets are described in
 [How it works](concepts.md#targets-devices-and-variants).
@@ -149,17 +149,29 @@ removes one.
 
 ## `daemon`
 
-`status` shows whether the background helper is running and what it holds (browsers, servers, simulators, test
-data). `stop` stops it after the runs in progress finish, closing everything it started. See
+The background helper is shared by every checkout and agent on the machine; each checkout's servers, sessions, test
+data and simulators are its own part of it.
+
+| Action    | What it does                                                                                                                                                                                                                                           |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `status`  | whether it is running, and what each checkout holds (runs and sessions going, servers, simulators, test data); your own checkout is marked                                                                                                             |
+| `release` | lets go of this checkout's part: closes its sessions, stops its servers, removes its test data, shuts down simulators nothing else uses. A run from this checkout still going keeps its part until it ends. When no checkout is left, the helper stops |
+| `stop`    | stops the helper after the runs in progress finish, closing everything it started. Refused while another checkout has a run or a session going (it names them); `--force` stops it anyway                                                              |
+
+When you are done, `release` is the polite way to tidy up: it never cuts off another agent. See
 [Architecture](architecture.md#lifecycle).
 
 ## `clean`
 
-Stops the background helper, removes test data that runs left behind, deletes runs, logs, build stamps and caches,
-and deletes facetshot's own simulators. Saved sign-ins in `.facetshot/auth/` and the steps given inline
-(`.facetshot/flows/`) are deleted too, so personas sign in again on the next run. Baselines are kept unless you pass
-`--all`. The caches in `~/.facetshot/cache` are shared by every project on this machine, and `clean` empties them for
-all of them.
+Cleans this checkout: lets go of its part of the background helper (as `daemon release`), removes test data that
+runs left behind, and deletes its runs, logs and build stamps. Saved sign-ins in `.facetshot/auth/` and the steps
+given inline (`.facetshot/flows/`) are deleted too, so personas sign in again on the next run. Baselines are kept
+unless you pass `--all`. Other checkouts and agents are left alone. While a run from this checkout is still going,
+nothing is cleaned.
+
+`--machine` also stops the background helper, empties the caches in `~/.facetshot/cache` (built apps shared by every
+project on this machine) and deletes facetshot's own simulators. It refuses while another checkout has a run or a
+session going, and names them; `--machine --force` goes ahead anyway.
 
 ## Sessions
 
