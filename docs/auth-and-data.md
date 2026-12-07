@@ -190,7 +190,8 @@ facetshot project /projects
 | `ctx.record(kind, id, extra?)` | writes the item to a ledger in `.facetshot/` before you return. If the run is killed, the next run removes everything the ledger lists |
 | `ctx.log(message)`             | a line in the run's output                                                                                                             |
 
-`remove` receives `{ kind, id, extra }` as recorded, and the same context.
+`remove` receives `{ kind, id, extra }` as recorded, and the same context. When `remove` throws an error that says
+the item is already gone (`404`, `410` or "not found" in its message), the item leaves the ledger without a word.
 
 While the background helper is running, test data is made once, reused by later runs, and removed when the helper
 stops. Set `reuse: false` to make fresh data for every run and remove it when that run ends.

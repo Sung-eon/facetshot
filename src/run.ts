@@ -24,7 +24,7 @@ import { prepareFixtures } from './fixtures.ts';
 import { diffImages } from './output/diff.ts';
 import { drawSheet } from './output/sheet.ts';
 import { writeManifest } from './output/manifest.ts';
-import { explain, UsageError } from './errors.ts';
+import { explain, firstLine, UsageError } from './errors.ts';
 import { failed, type Driver, type RunContext } from './drivers/driver.ts';
 import { createDrivers } from './drivers/index.ts';
 import { ALL_CHECKS } from './checks/page.ts';
@@ -255,8 +255,9 @@ export async function run(request: RunRequest, options: RunOptions): Promise<Man
 				if (outcome.status === 'rejected') {
 					const reason = explain(outcome.reason);
 					errors.push(`${driver.name}: ${reason}`);
+					// The cause on every cell's line, not "see above": a summary or a sheet read on its own still says why.
 					for (const cell of cells)
-						report(failed(cell, `Couldn't get ${driver.name} ready (see errors above).`));
+						report(failed(cell, `Couldn't get ${driver.name} ready: ${firstLine(outcome.reason)}`));
 					return;
 				}
 				try {

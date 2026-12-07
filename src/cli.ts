@@ -185,15 +185,22 @@ function lastRequestFile(state: string) {
 	return join(state, 'last-request.json');
 }
 
-function progress(): {
+/**
+ * Progress on stderr: one line rewritten in a terminal; elsewhere (a pipe, an agent) only the failures, each reason
+ * written out once and its repeats pointing back at it, so 24 cells failing alike read as one reason.
+ */
+export function progress(
+	write: (text: string) => void = (text) => void process.stderr.write(text),
+	tty = process.stderr.isTTY
+): {
 	cell: (result: CellResult, done: number, total: number) => void;
 	log: (message: string) => void;
 	end: () => void;
 } {
-	const tty = process.stderr.isTTY;
 	let line = '';
+	const seen = new Map<string, string>();
 	const clear = () => {
-		if (tty && line) process.stderr.write('\r\x1b[2K');
+		if (tty && line) write('\r\x1b[2K');
 	};
 	return {
 		cell(result, done, total) {
@@ -202,13 +209,21 @@ function progress(): {
 			if (tty) {
 				clear();
 				line = text;
-				process.stderr.write(text);
-			} else if (result.status !== 'ok') process.stderr.write(`${text}: ${result.error}\n`);
+				write(text);
+			} else if (result.status !== 'ok') {
+				const reason = result.error ?? 'unknown';
+				const first = seen.get(reason);
+				if (first) write(`${text}: same as ${first}\n`);
+				else {
+					seen.set(reason, `${result.screen} ${result.device}/${result.variant}`);
+					write(`${text}: ${reason}\n`);
+				}
+			}
 		},
 		log(message) {
 			clear();
 			line = '';
-			process.stderr.write(`${message}\n`);
+			write(`${message}\n`);
 		},
 		end() {
 			clear();

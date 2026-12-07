@@ -61,7 +61,9 @@ async function removeEntries(ctx: RunContext, entries: LedgerEntry[]): Promise<v
 			);
 			gone.add(entry);
 		} catch (error) {
-			ctx.log(`Couldn't remove ${entry.kind} ${entry.id}: ${explain(error)}`);
+			// Already gone (removed by hand, or with what held it): nothing left to remove, so nothing to say.
+			if (alreadyGone(error)) gone.add(entry);
+			else ctx.log(`Couldn't remove ${entry.kind} ${entry.id}: ${explain(error)}`);
 		}
 	}
 	writeLedger(
@@ -70,6 +72,12 @@ async function removeEntries(ctx: RunContext, entries: LedgerEntry[]): Promise<v
 			(entry) => ![...gone].some((g) => g.id === entry.id && g.kind === entry.kind)
 		)
 	);
+}
+
+/** An error that says the item isn't there: an HTTP 404 or 410, or "not found". */
+export function alreadyGone(error: unknown): boolean {
+	const text = error instanceof Error ? error.message : String(error);
+	return /\b(404|410)\b|not found|no such/i.test(text);
 }
 
 /**
