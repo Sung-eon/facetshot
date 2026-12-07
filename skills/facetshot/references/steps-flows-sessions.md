@@ -10,28 +10,28 @@
 
 The same steps are used in flow files, in MCP `steps` and `act`, and on the command line (`--do`, `act`).
 
-| Step                  | In a flow file                            | Inline                                                   | Does                                                          |
-| --------------------- | ----------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------- |
-| click                 | `click: <element>`                        | `click:<element>`                                        | clicks it                                                     |
-| double-click          | `dblclick: <element>`                     | `dblclick:<element>`                                     | double-clicks it                                              |
-| right-click           | `rightclick: <element>`                   | `rightclick:<element>`                                   | right-clicks it, to open a context menu                       |
-| tap                   | `tap: <element>`                          | `tap:<element>`                                          | taps it (touch devices)                                       |
-| long press            | `longpress: <element>`                    | `longpress:<element>`                                    | presses and holds it                                          |
-| hover                 | `hover: <element>`                        | `hover:<element>`                                        | moves the pointer over it                                     |
-| focus                 | `focus: <element>`                        | `focus:<element>`                                        | focuses it                                                    |
-| drag                  | `drag: <element>` + `to: <element>`       | `drag:<element>><element>`                               | drags the first onto the second                               |
-| fill                  | `fill: <element>` + `with: <text>`        | `fill:<element>=<text>`                                  | replaces a field's text                                       |
-| type                  | `type: <text>`                            | `type:<text>`                                            | types into whatever has focus                                 |
-| press                 | `press: <key>`                            | `press:<key>`                                            | a key, with modifiers: `Enter`, `Escape`, `Shift+Meta+K`      |
-| select                | `select: <element>` + `option: <value>`   | `select:<element>=<value>`                               | picks an option in a `<select>`                               |
-| scroll                | `scroll: <pixels>` / `<element>` (+ `by`) | `scroll:600`, `scroll:<element>`, `scroll:<element>=400` | scrolls the page, to an element, or inside it                 |
-| wait                  | `wait: <element>`                         | `wait:<element>`                                         | waits until it is visible (up to 15 s)                        |
-| pause                 | `wait: <milliseconds>`                    | `wait:500`                                               | waits that long (a plain number; at most 60000)               |
-| wait until gone       | `gone: <element>`                         | `gone:<element>`                                         | waits until it is hidden (up to 15 s)                         |
-| go to                 | `goto: <path>`                            | `goto:<path>`                                            | opens another address                                         |
-| back, forward, reload | `back` or `back: true`                    | `back`                                                   | the browser's buttons                                         |
-| menu                  | `menu: File>Export…`                      | `menu:File>Export…`                                      | chooses from a desktop app's menu bar (Electron, Mac windows) |
-| screenshot            | `shot: <name>`                            | `shot:<name>`                                            | waits for the screen to be ready, then takes a screenshot     |
+| Step                  | In a flow file                                    | Inline                                                                 | Does                                                                                                   |
+| --------------------- | ------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| click                 | `click: <element>`                                | `click:<element>`                                                      | clicks it                                                                                              |
+| double-click          | `dblclick: <element>`                             | `dblclick:<element>`                                                   | double-clicks it                                                                                       |
+| right-click           | `rightclick: <element>`                           | `rightclick:<element>`                                                 | right-clicks it, to open a context menu                                                                |
+| tap                   | `tap: <element>`                                  | `tap:<element>`                                                        | taps it (touch devices)                                                                                |
+| long press            | `longpress: <element>`                            | `longpress:<element>`                                                  | presses and holds it                                                                                   |
+| hover                 | `hover: <element>`                                | `hover:<element>`                                                      | moves the pointer over it                                                                              |
+| focus                 | `focus: <element>`                                | `focus:<element>`                                                      | focuses it                                                                                             |
+| drag                  | `drag: <element>` + `to: <element>`               | `drag:<element>><element>`                                             | drags the first onto the second                                                                        |
+| fill                  | `fill: <element>` + `with: <text>`                | `fill:<element>=<text>`                                                | replaces a field's text                                                                                |
+| type                  | `type: <text>`                                    | `type:<text>`                                                          | types into whatever has focus                                                                          |
+| press                 | `press: <key>`                                    | `press:<key>`                                                          | a key, with modifiers: `Enter`, `Escape`, `Shift+Meta+K`                                               |
+| select                | `select: <element>` + `option: <value>`           | `select:<element>=<value>`                                             | picks an option in a `<select>`                                                                        |
+| scroll                | `scroll: <pixels>` / `end` / `<element>` (+ `by`) | `scroll:600`, `scroll:end`, `scroll:<element>`, `scroll:<element>=end` | scrolls what's mid-screen (a list or the page), to its end, to an element, or the box an element is in |
+| wait                  | `wait: <element>`                                 | `wait:<element>`                                                       | waits until it is visible (up to 15 s)                                                                 |
+| pause                 | `wait: <milliseconds>`                            | `wait:500`                                                             | waits that long (a plain number; at most 60000)                                                        |
+| wait until gone       | `gone: <element>`                                 | `gone:<element>`                                                       | waits until it is hidden (up to 15 s)                                                                  |
+| go to                 | `goto: <path>`                                    | `goto:<path>`                                                          | opens another address                                                                                  |
+| back, forward, reload | `back` or `back: true`                            | `back`                                                                 | the browser's buttons                                                                                  |
+| menu                  | `menu: File>Export…`                              | `menu:File>Export…`                                                    | chooses from a desktop app's menu bar (Electron, Mac windows)                                          |
+| screenshot            | `shot: <name>`                                    | `shot:<name>`                                                          | waits for the screen to be ready, then takes a screenshot                                              |
 
 Inline, the text after the last `=` is the value, so a value can't contain `=`; use a flow file for that. Steps
 that act on an element wait up to 10 seconds for it. Step values aren't filled with placeholders or environment
@@ -55,13 +55,19 @@ accessibility, so CSS has nothing to match: use a ref, `role=button[name="Save"]
 
 On an iOS simulator: `role=…[name=…]`, `text=`, `#identifier`, a plain accessibility label, or a point in points.
 
+**One flow for every platform:** a plain name with no prefix (`click: Save`) works everywhere: in a page it is a
+button, label, text, title or placeholder with that name; in a Mac window and on iOS, the element's name or value.
+`role=switch` and `role=checkbox` match each other (a SwiftUI toggle is a switch on iOS, a checkbox on the Mac),
+`tap` is a click where there is no touch, and `back` on iOS taps the navigation bar's back button. When a step
+finds nothing, its error lists the closest names on screen: read them before guessing again.
+
 ## Which steps work where
 
-| Where                                                | Steps                                                                                                                                                                                           |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web pages, Electron, Tauri's frontend, Storybook     | all; `menu` only in Electron (its menu bar)                                                                                                                                                     |
-| Native Mac apps (Flutter's too), Tauri's real window | all but `longpress`, `back`, `forward` and `reload`; `menu` uses the menu bar                                                                                                                   |
-| iOS simulator                                        | `click`/`tap`, `longpress` and `rightclick` (both a long press, the context menu), `drag`, `fill`, `type`, `wait` for an element or a pause in ms, `gone`, `scroll` by pixels (a swipe), `goto` |
+| Where                                                | Steps                                                                                                                                                                                        |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web pages, Electron, Tauri's frontend, Storybook     | all; `menu` only in Electron (its menu bar)                                                                                                                                                  |
+| Native Mac apps (Flutter's too), Tauri's real window | all but `longpress`, `back`, `forward` and `reload`; `menu` uses the menu bar                                                                                                                |
+| iOS simulator                                        | `click`/`tap`, `longpress` and `rightclick` (both a long press, the context menu), `drag`, `fill`, `type`, `wait` for an element or a pause in ms, `gone`, `scroll` (swipes), `back`, `goto` |
 
 In a Mac window, every step first brings the app to the front and makes its window key, so keys reach the focused
 element. A step on an element uses the element's own accessibility action (press, show menu) where it has one, so
