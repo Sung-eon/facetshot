@@ -143,6 +143,21 @@ export function summarize(
 		lines.push(
 			`Logs: ${path(manifest.logs.text)} (${count} line${count === 1 ? '' : 's'}${tally ? `; ${tally}` : ''})`
 		);
+		const serverErrors = manifest.logs.serverErrors ?? [];
+		if (serverErrors.length) {
+			const total = serverErrors.reduce((sum, each) => sum + each.count, 0);
+			lines.push(
+				`Server errors (${serverErrors.length} kind${serverErrors.length === 1 ? '' : 's'}, ${total} line${total === 1 ? '' : 's'}):`
+			);
+			for (const each of serverErrors.slice(0, 5))
+				lines.push(
+					`  ${`×${each.count}`.padStart(5)} ${each.source}  ${each.text.length > 160 ? `${each.text.slice(0, 160)}…` : each.text}`
+				);
+			if (serverErrors.length > 5)
+				lines.push(
+					`  …and ${serverErrors.length - 5} more kinds: facetshot logs latest --level error`
+				);
+		}
 	}
 	return lines.join('\n') + '\n';
 }

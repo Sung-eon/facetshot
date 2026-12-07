@@ -3,6 +3,7 @@
  * of the servers facetshot started. Kept in a bounded book per page, read by position, and written next to the
  * screenshots twice: as JSON lines for programs and agents, and as plain text for people.
  */
+import type { ServerLogRule } from './types.ts';
 import {
 	closeSync,
 	existsSync,
@@ -248,6 +249,49 @@ export function recordSystemLog(
 	return () => void child.kill();
 }
 
+/** Whether `logs.txt` shows a server's line: at or above its service's `logs.level` (default warn). */
+export function serverLineShown(
+	rules: Record<string, ServerLogRule>
+): (entry: LogEntry) => boolean {
+	return (entry) =>
+		RANK[entry.level] >= RANK[rules[entry.source.replace(/^server:/, '')]?.level ?? 'warn'];
+}
+
+/** The log rules of every service in a config: `services.<name>.logs`, and `web.serve.logs` as `web`. */
+export function serverLogRules(config: {
+	services?: Record<string, { logs?: ServerLogRule }>;
+	web?: { serve?: { logs?: ServerLogRule } };
+}): Record<string, ServerLogRule> {
+	const rules: Record<string, ServerLogRule> = {};
+	for (const [name, service] of Object.entries(config.services ?? {}))
+		if (service.logs) rules[name] = service.logs;
+	if (config.web?.serve?.logs) rules.web = config.web.serve.logs;
+	return rules;
+}
+
+/**
+ * The same line said again and again (a retry loop, a failing call per request), once with its count. Lines that
+ * differ only in numbers, ids and times count as the same; the first one is kept as it was. In first-seen order.
+ */
+export function foldRepeats(entries: LogEntry[]): { entry: LogEntry; count: number }[] {
+	const folded = new Map<string, { entry: LogEntry; count: number }>();
+	for (const entry of entries) {
+		const key = [entry.source, entry.level, sameShape(entry.text)].join('\n');
+		const known = folded.get(key);
+		if (known) known.count += 1;
+		else folded.set(key, { entry, count: 1 });
+	}
+	return [...folded.values()];
+}
+
+/** A line with its numbers, hex ids and GUIDs blanked: what two repeats of one message have in common. */
+function sameShape(text: string): string {
+	return text
+		.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '#')
+		.replace(/\b(?=[0-9a-f]*\d)[0-9a-f]{6,}\b/gi, '#')
+		.replace(/\d+(\.\d+)?/g, '#');
+}
+
 /**
  * New lines in the server logs facetshot writes (`<state>/logs/*.log`), from where they were when it was made. The
  * lines carry no time of their own; they are stamped when read.
@@ -255,7 +299,14 @@ export function recordSystemLog(
 export class LogTail {
 	private offsets = new Map<string, number>();
 
-	constructor(private folder: string) {
+	/**
+	 * @param rules per log name (a service's name): lines matching `ignore` are kept at debug level, where only
+	 *   `logs.ndjson` and `--level debug` show them
+	 */
+	constructor(
+		private folder: string,
+		private rules: Record<string, ServerLogRule> = {}
+	) {
 		for (const name of this.files()) this.offsets.set(name, statSync(join(folder, name)).size);
 	}
 
@@ -281,15 +332,21 @@ export class LogTail {
 				closeSync(fd);
 			}
 			this.offsets.set(name, size);
-			const source = `server:${name.replace(/\.log$/, '')}`;
+			const service = name.replace(/\.log$/, '');
+			const source = `server:${service}`;
+			const ignore = (this.rules[service]?.ignore ?? []).map((each) =>
+				typeof each === 'string' ? new RegExp(each) : each
+			);
 			for (const text of buffer.toString('utf8').split('\n')) {
 				const clean = text.replace(/\x1b\[[0-9;]*m/g, '').trimEnd();
 				if (!clean) continue;
-				const level: LogLevel = /\b(error|exception|fatal|fail(ed|ure)?|panic)\b/i.test(clean)
-					? 'error'
-					: /\bwarn(ing)?\b/i.test(clean)
-						? 'warn'
-						: 'info';
+				const level: LogLevel = ignore.some((pattern) => pattern.test(clean))
+					? 'debug'
+					: /\b(error|exception|fatal|fail(ed|ure)?|panic)\b/i.test(clean)
+						? 'error'
+						: /\bwarn(ing)?\b/i.test(clean)
+							? 'warn'
+							: 'info';
 				book.add(source, level, clean);
 			}
 		}
@@ -317,6 +374,12 @@ export interface LogGroup {
 	entries: LogEntry[];
 	/** Lines that carry no time of their own (server output, stamped when read): shown without one. */
 	untimed?: boolean;
+	/**
+	 * Which lines `logs.txt` shows (default: info and above). Repeats of a shown line are folded into one with a
+	 * count when `fold` is set. `logs.ndjson` keeps every line either way.
+	 */
+	show?: (entry: LogEntry) => boolean;
+	fold?: boolean;
 }
 
 export interface LogSummary {
@@ -327,6 +390,8 @@ export interface LogSummary {
 	count: number;
 	errors: number;
 	warnings: number;
+	/** The servers' error lines, each kind once with how often it came: what the summary shows. */
+	serverErrors?: { source: string; text: string; count: number }[];
 }
 
 /**
@@ -352,19 +417,36 @@ export function writeLogs(folder: string, groups: LogGroup[]): LogSummary | unde
 	);
 	const sections = groups
 		.map((group) => {
-			const shown = atLeast(group.entries, 'info');
+			const shown = group.entries.filter(group.show ?? ((entry) => RANK[entry.level] >= RANK.info));
 			const hidden = group.entries.length - shown.length;
-			const lines = shown.map((entry) => formatEntry(entry, group.untimed ? null : group.started));
-			if (hidden) lines.push(`           (${hidden} more at debug level in logs.ndjson)`);
+			const lines = (
+				group.fold ? foldRepeats(shown) : shown.map((entry) => ({ entry, count: 1 }))
+			).map(
+				({ entry, count }) =>
+					formatEntry(entry, group.untimed ? null : group.started) +
+					(count > 1 ? `  (×${count})` : '')
+			);
+			if (hidden)
+				lines.push(
+					`           (${hidden} more line${hidden === 1 ? '' : 's'} ${group.show ? 'below the level shown' : 'at debug level'} in logs.ndjson)`
+				);
 			return lines.length ? `== ${group.label}\n${lines.join('\n')}` : '';
 		})
 		.filter(Boolean);
+	const serverErrors = foldRepeats(
+		groups
+			.filter((group) => group.untimed)
+			.flatMap((group) => group.entries.filter((entry) => entry.level === 'error'))
+	)
+		.sort((a, b) => b.count - a.count)
+		.map(({ entry, count }) => ({ source: entry.source, text: entry.text, count }));
 	writeFileSync(join(folder, 'logs.txt'), `${sections.join('\n\n')}\n`);
 	return {
 		text: 'logs.txt',
 		json: 'logs.ndjson',
 		count: all.length,
 		errors: all.filter(({ entry }) => entry.level === 'error').length,
-		warnings: all.filter(({ entry }) => entry.level === 'warn').length
+		warnings: all.filter(({ entry }) => entry.level === 'warn').length,
+		...(serverErrors.length ? { serverErrors } : {})
 	};
 }

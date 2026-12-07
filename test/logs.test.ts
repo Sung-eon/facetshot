@@ -30,7 +30,7 @@ test('logs are written as JSON lines and as text, debug lines only in the JSON',
 	expect(text).toContain('== home · phone · light');
 	expect(text).toContain('WARN');
 	expect(text).not.toContain('app.css');
-	expect(text).toContain('1 more at debug level');
+	expect(text).toContain('1 more line at debug level');
 });
 
 test('steps for sessions: points, list numbers, drags, scrolling inside an element, bare steps', () => {
@@ -104,4 +104,85 @@ test('web devices in other browser engines: --browser, and device@engine', async
 	expect(group.devices.every((d) => d.browser === 'webkit')).toBe(true);
 	expect(() => plan({ targets: ['/'], on: ['phone@safari'] }, {})).toThrow("isn't a browser");
 	expect(() => plan({ targets: ['/'], on: ['iphone@webkit'] }, {})).toThrow('web device');
+});
+
+test('server lines: repeats fold with a count, info hides below the level, ignored lines go to debug', async () => {
+	const { LogTail, foldRepeats, serverLineShown } = await import('../src/logs.ts');
+	const { mkdirSync, writeFileSync, appendFileSync } = await import('node:fs');
+	const folder = mkdtempSync(join(tmpdir(), 'fs-srv-'));
+	mkdirSync(join(folder, 'logs'));
+	writeFileSync(join(folder, 'logs', 'api.log'), '');
+	const rules = { api: { ignore: ['hub-ticket'] } };
+	const tail = new LogTail(join(folder, 'logs'), rules);
+	const lines = [
+		'info: Now listening on http://localhost:5000',
+		...Array.from(
+			{ length: 103 },
+			(_, i) => `fail: Failed to invoke hub method 'JoinScope' for connection ${i}abc123`
+		),
+		'fail: BlogContext query error',
+		'info: GET /hub-ticket 200',
+		'warn: slow query 1200 ms'
+	];
+	appendFileSync(join(folder, 'logs', 'api.log'), lines.join('\n') + '\n');
+	const book = new LogBook(20_000);
+	tail.read(book);
+	const entries = book.since(0);
+	expect(entries.find((entry) => entry.text.includes('hub-ticket'))?.level).toBe('debug');
+	const folded = foldRepeats(entries.filter((entry) => entry.level === 'error'));
+	expect(folded.map(({ count }) => count)).toEqual([103, 1]);
+
+	const summary = writeLogs(folder, [
+		{
+			label: 'servers',
+			started: Date.now(),
+			entries,
+			untimed: true,
+			fold: true,
+			show: serverLineShown(rules)
+		}
+	])!;
+	const text = readFileSync(join(folder, 'logs.txt'), 'utf8');
+	expect(text).toContain("JoinScope' for connection 0abc123  (×103)");
+	expect(text).not.toContain('Now listening');
+	expect(text).toContain('warn: slow query');
+	expect(text).toContain('2 more lines below the level shown');
+	expect(summary.serverErrors?.[0]).toMatchObject({ source: 'server:api', count: 103 });
+	expect(summary.errors).toBe(104);
+	// Every line is still in logs.ndjson.
+	expect(readFileSync(join(folder, 'logs.ndjson'), 'utf8').trim().split('\n')).toHaveLength(
+		lines.length
+	);
+});
+
+test("the summary names the servers' errors, most frequent first", async () => {
+	const { summarize } = await import('../src/output/manifest.ts');
+	const text = summarize({
+		version: 1,
+		runId: 'r',
+		startedAt: '',
+		ms: 1000,
+		prepareMs: 500,
+		root: '/',
+		out: '/out',
+		devices: ['phone'],
+		variants: ['light'],
+		screens: [],
+		cells: [],
+		errors: [],
+		counts: { ok: 0, failed: 0, skipped: 0, findings: 0 },
+		logs: {
+			text: 'logs.txt',
+			json: 'logs.ndjson',
+			count: 1617,
+			errors: 104,
+			warnings: 0,
+			serverErrors: [
+				{ source: 'server:api', text: "Failed to invoke hub method 'JoinScope'", count: 103 },
+				{ source: 'server:api', text: 'BlogContext query error', count: 1 }
+			]
+		}
+	});
+	expect(text).toContain('Server errors (2 kinds, 104 lines):');
+	expect(text).toContain("×103 server:api  Failed to invoke hub method 'JoinScope'");
 });

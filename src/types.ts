@@ -153,7 +153,15 @@ export interface Manifest {
 	 * What the pages and the servers logged during the run, relative to the run folder: `text` for people (a section
 	 * per screenshot), `json` with one entry per line for programs.
 	 */
-	logs?: { text: string; json: string; count: number; errors: number; warnings: number };
+	logs?: {
+		text: string;
+		json: string;
+		count: number;
+		errors: number;
+		warnings: number;
+		/** The servers' error lines, each kind once (repeats differing only in numbers and ids folded), most frequent first. */
+		serverErrors?: { source: string; text: string; count: number }[];
+	};
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -187,6 +195,16 @@ export interface Service extends Command {
 	reuse?: string;
 	/** Milliseconds to wait for health. Default 120 000. */
 	startTimeout?: number;
+	/** How its output shows in a run's logs and summary. */
+	logs?: ServerLogRule;
+}
+
+/** How a service's output is read into a run's logs (`services.<name>.logs`). Every line stays in `logs.ndjson`. */
+export interface ServerLogRule {
+	/** The least level `logs.txt` shows for this service. Default `warn`: a server's info lines are many. */
+	level?: 'debug' | 'info' | 'warn' | 'error';
+	/** Lines to keep out of sight (moved to debug level): regular expressions, or their source as strings. */
+	ignore?: (string | RegExp)[];
 }
 
 export interface ReadyRule {
@@ -440,7 +458,8 @@ const serviceKeys = {
 	port: true,
 	health: true,
 	reuse: true,
-	startTimeout: true
+	startTimeout: true,
+	logs: { level: true, ignore: true } satisfies KeysOf<ServerLogRule>
 } satisfies KeysOf<Service>;
 const readyKeys = {
 	idle: true,

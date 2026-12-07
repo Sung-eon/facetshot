@@ -138,6 +138,19 @@
 				},
 				"warnings": {
 					"type": "integer"
+				},
+				"serverErrors": {
+					"type": "array",
+					"description": "The servers' error lines, each kind once (repeats differing only in numbers and ids folded), most frequent first.",
+					"items": {
+						"type": "object",
+						"required": ["source", "text", "count"],
+						"properties": {
+							"source": { "type": "string" },
+							"text": { "type": "string" },
+							"count": { "type": "integer" }
+						}
+					}
 				}
 			},
 			"required": ["text", "json", "count", "errors", "warnings"]

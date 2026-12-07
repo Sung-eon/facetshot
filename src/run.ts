@@ -28,7 +28,7 @@ import { explain, firstLine, UsageError } from './errors.ts';
 import { failed, type Driver, type RunContext } from './drivers/driver.ts';
 import { createDrivers } from './drivers/index.ts';
 import { ALL_CHECKS } from './checks/page.ts';
-import { LogBook, LogTail, writeLogs } from './logs.ts';
+import { LogBook, LogTail, serverLineShown, serverLogRules, writeLogs } from './logs.ts';
 
 export interface RunRequest extends PlanRequest {
 	/** Steps to play on every target before its screenshot (clicks, typing…); each `shot` step is a screenshot. */
@@ -195,7 +195,8 @@ export async function run(request: RunRequest, options: RunOptions): Promise<Man
 		atEnd: (close) => void atEnd.push(close)
 	});
 	// Server output from here on goes into this run's logs.
-	const serverLog = new LogTail(join(state, 'logs'));
+	const logRules = serverLogRules(config);
+	const serverLog = new LogTail(join(state, 'logs'), logRules);
 
 	let prepareMs: number;
 	try {
@@ -354,7 +355,14 @@ export async function run(request: RunRequest, options: RunOptions): Promise<Man
 		serverLog.read(servers);
 		const logs = writeLogs(runDir, [
 			...ctx.logs.sort((a, b) => a.label.localeCompare(b.label)),
-			{ label: 'servers', started, entries: servers.since(0), untimed: true }
+			{
+				label: 'servers',
+				started,
+				entries: servers.since(0),
+				untimed: true,
+				fold: true,
+				show: serverLineShown(logRules)
+			}
 		]);
 		if (logs) manifest.logs = logs;
 		writeManifest(manifest);

@@ -17,7 +17,15 @@ import { within } from './engine/procs.ts';
 import type { Runtime } from './engine/runtime.ts';
 import { UsageError } from './errors.ts';
 import type { RunContext } from './drivers/driver.ts';
-import { atLeast, LogBook, LogTail, redact, type LogEntry, type LogLevel } from './logs.ts';
+import {
+	atLeast,
+	LogBook,
+	LogTail,
+	redact,
+	serverLogRules,
+	type LogEntry,
+	type LogLevel
+} from './logs.ts';
 import { openSurface, sessionKind, type Surface } from './surface.ts';
 
 /** Sessions open at once on the machine: each is a page with its own memory. */
@@ -121,7 +129,7 @@ export class Session {
 		ctx: RunContext,
 		readonly folder: string
 	) {
-		this.tail = new LogTail(join(ctx.stateDir, 'logs'));
+		this.tail = new LogTail(join(ctx.stateDir, 'logs'), serverLogRules(ctx.config));
 	}
 
 	get log(): LogBook {
@@ -188,7 +196,7 @@ export class Session {
 			session.surface = surface;
 			session.start = cell.target.value;
 			// The servers' log starts here: building and starting them is setup, not something the screen did.
-			session.tail = new LogTail(join(ctx.stateDir, 'logs'));
+			session.tail = new LogTail(join(ctx.stateDir, 'logs'), serverLogRules(ctx.config));
 			const view = await surface.guard(async () => {
 				await surface.open(session.start);
 				return session.view({ elements: true, ...request.look });
