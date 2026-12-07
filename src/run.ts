@@ -87,7 +87,8 @@ export function newContext(
 			build: join(lockDir, limits.lockNames?.build ?? 'build.lock'),
 			macWindow: join(lockDir, limits.lockNames?.macWindow ?? 'mac-window.lock')
 		},
-		logs: []
+		logs: [],
+		timings: []
 	};
 }
 
@@ -97,9 +98,13 @@ export function newContext(
  */
 export async function startServices(ctx: RunContext): Promise<void> {
 	for (const [name, service] of Object.entries(ctx.config.services ?? {})) {
-		const running = await ctx.runtime.service(`${ctx.root}\u0000service:${name}`, () =>
-			ensureService(name, service, ctx)
-		);
+		const started = Date.now();
+		let fresh = false;
+		const running = await ctx.runtime.service(`${ctx.root}\u0000service:${name}`, () => {
+			fresh = true;
+			return ensureService(name, service, ctx);
+		});
+		ctx.timings.push({ what: name, ms: Date.now() - started, cached: !fresh || undefined });
 		ctx.services[name] = { url: running.url };
 		ctx.values[`services.${name}.url`] = running.url;
 	}
@@ -202,7 +207,10 @@ export async function run(request: RunRequest, options: RunOptions): Promise<Man
 	try {
 		await startServices(ctx);
 		// Then test data, whose ids fill `{placeholders}` in the targets.
+		const fixturesStarted = Date.now();
 		Object.assign(ctx.values, await prepareFixtures(ctx));
+		if (config.fixtures?.setup)
+			ctx.timings.push({ what: 'test data', ms: Date.now() - fixturesStarted });
 
 		// Each cell goes to the first driver that takes it.
 		const drivers = createDrivers();
@@ -333,6 +341,7 @@ export async function run(request: RunRequest, options: RunOptions): Promise<Man
 			startedAt: new Date(started).toISOString(),
 			ms: Date.now() - started,
 			prepareMs,
+			timings: ctx.timings,
 			root,
 			out: runDir,
 			devices: deviceNames,

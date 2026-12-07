@@ -60,6 +60,34 @@ export function groupFindings(
 	);
 }
 
+/**
+ * What getting ready went on, the slow parts first: `Getting ready: build apple-ios 182s (96s waiting for another
+ * checkout's build), api 4.1s, test data 0.6s, cached: build web`. Undefined when it was quick or nothing is known.
+ */
+export function readyLine(manifest: Pick<Manifest, 'timings' | 'prepareMs'>): string | undefined {
+	const timings = manifest.timings ?? [];
+	if (!timings.length || manifest.prepareMs < 1000) return undefined;
+	const worked = timings
+		.filter((each) => !each.cached && each.ms >= 100)
+		.sort((a, b) => b.ms - a.ms);
+	const cached = timings.filter((each) => each.cached && each.what.startsWith('build '));
+	const parts = worked.map(
+		(each) =>
+			`${each.what} ${seconds(each.ms)}` +
+			[
+				each.waitedMs && each.waitedMs >= 1000
+					? `${seconds(each.waitedMs)} waiting for another checkout's build`
+					: '',
+				each.seeded ? "started from another checkout's" : ''
+			]
+				.filter(Boolean)
+				.map((note) => ` (${note})`)
+				.join('')
+	);
+	if (cached.length) parts.push(`cached: ${cached.map((each) => each.what).join(', ')}`);
+	return parts.length ? `Getting ready: ${parts.join(', ')}` : undefined;
+}
+
 export function summarize(
 	manifest: Manifest,
 	options: { absolute?: boolean; maxLines?: number } = {}
@@ -76,6 +104,8 @@ export function summarize(
 	];
 	if (changed !== undefined) head.push(`${changed} changed`);
 	lines.push(head.join(' · '));
+	const ready = readyLine(manifest);
+	if (ready) lines.push(ready);
 	for (const error of manifest.errors) lines.push(`✗ ${error}`);
 
 	const sheets = manifest.screens.filter((screen) => screen.sheet);

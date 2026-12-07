@@ -140,6 +140,8 @@ export interface Manifest {
 	ms: number;
 	/** Time spent before the first screenshot (builds, servers, sign-in, fixtures). */
 	prepareMs: number;
+	/** What that time went on: each build (and whether it was cached or waited for another), each server, test data. */
+	timings?: Timing[];
 	root: string;
 	out: string;
 	devices: string[];
@@ -183,6 +185,24 @@ export interface BuildStep extends Command {
 	output?: string;
 	/** A heavy build (Xcode, a big bundle): only one runs on this machine at a time, across every checkout and agent. */
 	heavy?: boolean;
+	/**
+	 * The folder (relative to the config) where the build keeps its incremental state, such as Xcode's derived data.
+	 * When this checkout has none yet, it starts as a clone of another checkout's, from the newest build of the same
+	 * command, so the first build here is incremental (macOS).
+	 */
+	seed?: string;
+}
+
+/** How long one part of getting ready took (a build, a server, test data), for the summary. */
+export interface Timing {
+	what: string;
+	ms: number;
+	/** Nothing to do: the build's inputs hadn't changed, or another checkout had built the same. */
+	cached?: boolean;
+	/** Of `ms`, the time spent waiting for another checkout's build. */
+	waitedMs?: number;
+	/** The build started from another checkout's incremental state. */
+	seeded?: boolean;
 }
 
 /** A long-running process facetshot starts if it is not already there, and stops when it is done with it. */
@@ -468,7 +488,8 @@ const buildKeys = {
 	...commandKeys,
 	inputs: true,
 	output: true,
-	heavy: true
+	heavy: true,
+	seed: true
 } satisfies KeysOf<BuildStep>;
 const serviceKeys = {
 	...commandKeys,

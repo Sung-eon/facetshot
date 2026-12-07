@@ -75,6 +75,7 @@ export async function obtainApp(
 	if (existsSync(join(shared, '.complete')) && existsSync(cached)) {
 		const now = new Date();
 		utimesSync(join(shared, '.complete'), now, now);
+		ctx.timings.push({ what: `build ${what.replace(/\W+/g, '-')}`, ms: 0, cached: true });
 		return { path: cached, key: hash };
 	}
 	const built = await ensureBuilt(

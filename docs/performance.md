@@ -19,6 +19,43 @@ result. Since several agents may start runs at the same time, it also limits how
   while the app runs.
 - SwiftUI scenes are rendered inside a test without the app, a few hundred milliseconds each.
 
+## Builds
+
+A build runs only when its inputs changed, and an app another checkout already built from the same inputs is taken
+from the shared cache. When the inputs did change, a heavy build such as Xcode's is fastest when it is incremental. A
+new checkout (an agent's fresh worktree) has no incremental state, so its first build would start from nothing. Name
+the folder the build keeps that state in with `seed`, and a checkout without one starts as a clone of the newest
+another checkout's build of the same command left:
+
+```ts
+apple: {
+	ios: {
+		build: {
+			cmd: 'xcodebuild build -scheme App -destination "generic/platform=iOS Simulator" -derivedDataPath .facetshot/derived-ios',
+			inputs: ['App', 'Packages'],
+			output: '.facetshot/derived-ios/Build/Products/Debug-iphonesimulator/App.app',
+			seed: '.facetshot/derived-ios'
+		}
+	}
+}
+```
+
+The command must be the same in every checkout (paths relative to the config), since seeds are kept per command. The
+clone is an APFS clone, which shares the original's blocks, so it is quick and takes little room; it happens on macOS
+only. After a build, facetshot keeps a clone of its state for other checkouts (at most one an hour, the last two
+kept) in `~/.facetshot/cache/seeds/`. How much of the build that saves depends on the build system: what doesn't
+depend on the checkout's own path (packages, module caches) is reused. See [status](status.md#known-limits).
+
+Each run's summary says what getting ready went on, the slow parts first, including time spent waiting for another
+checkout's heavy build:
+
+```
+12/12 screenshots · 1 screen · 4 devices × 3 variants · 3m 15s (3m 9s getting ready)
+Getting ready: build apple-ios 182s (96s waiting for another checkout's build), api 4.1s, test data 0.6s, cached: build web
+```
+
+The manifest has the same as `timings`.
+
 ## Example timings
 
 One informal measurement, taken once on a 10-core Apple-silicon Mac that was busy with other work at the time. It

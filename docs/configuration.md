@@ -97,14 +97,15 @@ const [webPort, apiPort] = stablePorts(import.meta.dirname, 2, { key: database }
 
 `web.build`, `desktop.build`, `apple.ios.build` and the others are build steps:
 
-| Field    | Default             |                                                                                           |
-| -------- | ------------------- | ----------------------------------------------------------------------------------------- |
-| `cmd`    | required            | the command, run in a shell                                                               |
-| `inputs` | required            | files and folders whose contents decide whether a rebuild is needed                       |
-| `output` |                     | what the build makes; if it is missing, the build runs again                              |
-| `cwd`    | the config's folder | the folder to run it in                                                                   |
-| `env`    |                     | environment for the command                                                               |
-| `heavy`  | false               | a heavy build (Xcode, a large bundle): only one heavy build runs on the machine at a time |
+| Field    | Default             |                                                                                                                                                                                |
+| -------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cmd`    | required            | the command, run in a shell                                                                                                                                                    |
+| `inputs` | required            | files and folders whose contents decide whether a rebuild is needed                                                                                                            |
+| `output` |                     | what the build makes; if it is missing, the build runs again                                                                                                                   |
+| `cwd`    | the config's folder | the folder to run it in                                                                                                                                                        |
+| `env`    |                     | environment for the command                                                                                                                                                    |
+| `heavy`  | false               | a heavy build (Xcode, a large bundle): only one heavy build runs on the machine at a time                                                                                      |
+| `seed`   |                     | the folder the build keeps its incremental state in (Xcode's `-derivedDataPath`): a checkout without one starts from another checkout's ([Performance](performance.md#builds)) |
 
 ## `devices`
 

@@ -118,6 +118,21 @@
 				}
 			}
 		},
+		"timings": {
+			"type": "array",
+			"description": "What getting ready went on: each build, server and the test data.",
+			"items": {
+				"type": "object",
+				"required": ["what", "ms"],
+				"properties": {
+					"what": { "type": "string" },
+					"ms": { "type": "number" },
+					"cached": { "type": "boolean" },
+					"waitedMs": { "type": "number" },
+					"seeded": { "type": "boolean" }
+				}
+			}
+		},
 		"logs": {
 			"type": "object",
 			"description": "What the pages and servers logged during the run, relative to the run folder.",

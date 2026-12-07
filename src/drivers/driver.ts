@@ -3,7 +3,7 @@
  * runtime they share. A new platform is a new Driver; nothing else in facetshot needs to change.
  */
 import type { LogBook, LogGroup } from '../logs.ts';
-import type { Cell, CellResult, Config, Variant } from '../types.ts';
+import type { Cell, CellResult, Config, Timing, Variant } from '../types.ts';
 import { firstLine, UsageError } from '../errors.ts';
 import { fill, unfilled } from '../plan.ts';
 import type { Pool } from '../engine/scheduler.ts';
@@ -37,6 +37,8 @@ export interface RunContext {
 	signal: AbortSignal;
 	/** What each screenshot's page logged, a group per screenshot, written with the run. */
 	logs: LogGroup[];
+	/** What getting ready took, part by part: builds, servers, test data. */
+	timings: Timing[];
 }
 
 export interface Driver {
