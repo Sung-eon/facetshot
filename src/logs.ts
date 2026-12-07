@@ -258,14 +258,18 @@ export function serverLineShown(
 }
 
 /** The log rules of every service in a config: `services.<name>.logs`, and `web.serve.logs` as `web`. */
-export function serverLogRules(config: {
-	services?: Record<string, { logs?: ServerLogRule }>;
-	web?: { serve?: { logs?: ServerLogRule } };
-}): Record<string, ServerLogRule> {
+export function serverLogRules(
+	config:
+		| {
+				services?: Record<string, { logs?: ServerLogRule }>;
+				web?: { serve?: { logs?: ServerLogRule } };
+		  }
+		| undefined
+): Record<string, ServerLogRule> {
 	const rules: Record<string, ServerLogRule> = {};
-	for (const [name, service] of Object.entries(config.services ?? {}))
+	for (const [name, service] of Object.entries(config?.services ?? {}))
 		if (service.logs) rules[name] = service.logs;
-	if (config.web?.serve?.logs) rules.web = config.web.serve.logs;
+	if (config?.web?.serve?.logs) rules.web = config.web.serve.logs;
 	return rules;
 }
 
