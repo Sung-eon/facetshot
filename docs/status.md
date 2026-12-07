@@ -36,6 +36,10 @@ there yet. Reports are welcome. No [CI](ci.md) provider has been tried yet.
 - **iOS flow changes, not yet run on a simulator:** typed text keeps its line breaks (a `\n` presses Return),
   `wait:500` pauses, and the flow driver's simulators shut down after `FACETSHOT_SIMULATOR_IDLE_MINUTES` (idle ones
   first under memory pressure). The same shutdown for the SwiftUI driver's simulator was run by hand.
+- **One flow everywhere, not yet run on a simulator:** on iOS, `back` (the leftmost button of the navigation bar),
+  the closest names listed when a label isn't found, and labels sent composed (NFC) are written and unit-tested but
+  haven't been run on a simulator. On the web and in Mac windows they are covered by `test/match.test.ts` and
+  `test/mac.test.ts`.
 - **Sessions** don't open iOS simulators or Storybook stories yet. Use [flows](flows.md) for those.
 - **Flutter on macOS:** Flutter 3.24's own build tool fails `flutter build macos` with recent Xcode versions (it
   misreads `lipo`'s output), so a Flutter Mac app hasn't been run end to end. Use a newer Flutter; the web build is

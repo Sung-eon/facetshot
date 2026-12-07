@@ -12,6 +12,7 @@ import { exec, sleep } from '../engine/procs.ts';
 import { pause, type Step } from '../flows.ts';
 import type { OnScreen } from '../session.ts';
 import { helper, raise, windows, type Window } from './macos.ts';
+import { candidatesText, readable, sameRole } from '../match.ts';
 
 /** One element as the helper reports it: Accessibility's names, screen points. */
 export interface AxNode {
@@ -415,7 +416,16 @@ export class MacUi {
 			const screen = await this.screen();
 			const node = screen.nodes.find(match);
 			if (node) return { node, window: screen.window };
-			if (Date.now() > deadline) throw new Error(`Nothing in the window matches ${target}.`);
+			if (Date.now() > deadline)
+				throw new Error(
+					`Nothing in the window matches ${target}.${candidatesText(
+						target,
+						screen.nodes.map((each) => ({
+							role: roleOf(each),
+							name: each.name || each.value || ''
+						}))
+					)}`
+				);
 			await sleep(250);
 		}
 	}
@@ -563,9 +573,11 @@ export class MacUi {
 }
 
 /**
- * Which elements a selector means in a Mac window: `role=button`, `role=button[name="Save"]` (`i` after the quote
- * ignores case; without it, too, as on the web for role names), `text=Save` and `label=Name` (the name, ignoring
- * case). CSS and the web's other engines have nothing to match here.
+ * Which elements a selector means in a Mac window (and in an iOS simulator's tree): `role=button`,
+ * `role=button[name="Save"]` (`s` after the quote matches case; without it, any case, as on the web), `text=Save`,
+ * `label=Name`, or plain words (`Save draft`): the element's name, or its value. Names are compared as a person
+ * reads them (`readable`), and a toggle answers to `switch`, `checkbox` and `toggle` alike. CSS has nothing to match
+ * here.
  */
 export function matcher(selector: string): (node: AxNode) => boolean {
 	const text = selector.trim();
@@ -574,18 +586,23 @@ export function matcher(selector: string): (node: AxNode) => boolean {
 		const [, role, , name, flag] = byRole;
 		const same =
 			flag === 's'
-				? (value: string) => value === name
-				: (value: string) => value.toLowerCase() === name.toLowerCase();
-		return (node) => roleOf(node) === role && (name === undefined || same(node.name));
+				? (value: string) => value.normalize('NFC') === name.normalize('NFC')
+				: (value: string) => readable(value) === readable(name);
+		return (node) => sameRole(role, roleOf(node)) && (name === undefined || same(node.name));
 	}
 	const byName = /^(text|label|title)=(["']?)(.*)\2$/.exec(text);
 	if (byName) {
-		const wanted = byName[3].toLowerCase();
+		const wanted = readable(byName[3]);
 		return (node) =>
-			node.name.toLowerCase() === wanted ||
-			(byName[1] === 'text' && (node.value ?? '').toLowerCase() === wanted);
+			readable(node.name) === wanted ||
+			(byName[1] === 'text' && readable(node.value ?? '') === wanted);
+	}
+	// A bare number is a pause, never an element (see `pause` in flows.ts).
+	if (text && !/^\d+$/.test(text) && !/^[#.[]|[[\]>]/.test(text)) {
+		const wanted = readable(text.replace(/^(["'])(.*)\1$/, '$2'));
+		return (node) => readable(node.name) === wanted || readable(node.value ?? '') === wanted;
 	}
 	throw new Error(
-		`"${selector}" isn't something a Mac window can be searched for: use a ref (e12), role=button[name="Save"], text=Save, label=Name, or a point (@120,80).`
+		`"${selector}" isn't something a Mac window can be searched for: use its name (Save), a ref (e12), role=button[name="Save"], text=Save, label=Name, or a point (@120,80).`
 	);
 }

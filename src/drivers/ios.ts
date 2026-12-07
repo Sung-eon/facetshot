@@ -34,6 +34,7 @@ import { exec, launch, runToEnd, sleep, stopGroup, tail, within } from '../engin
 import { EnvironmentError, firstLine, UsageError } from '../errors.ts';
 import { loadFlow, pause, shotNames, type Step } from '../flows.ts';
 import { matcher, parseNodes } from './mac-ui.ts';
+import { candidatesText, readable } from '../match.ts';
 import {
 	appEnv,
 	bundleExecutable,
@@ -653,31 +654,58 @@ export class IosSimulatorDriver implements Driver {
 		if (ms !== undefined) return sleep(ms);
 		const runner = sim.runner;
 		if (!runner) throw new Error("this step needs the XCUITest runner, which isn't running");
-		const send = async (...words: string[]) => void (await runner.send(words));
+		const tree = async () => parseNodes((await runner.send(['tree'])) ?? '');
+		/** What is on screen whose name comes closest to a target that wasn't found, for the failure message. */
+		const closest = async (target: string) =>
+			candidatesText(
+				target,
+				(await tree().catch(() => [])).map((node) => ({
+					role: node.role,
+					name: node.name || node.value || ''
+				}))
+			);
+		const send = async (...words: string[]) => {
+			try {
+				await runner.send(words);
+			} catch (error) {
+				// The runner looked for a label and didn't find it: say what is there instead.
+				const missing = /^nothing labelled/.test(firstLine(error)) ? words[1] : undefined;
+				if (!missing) throw error;
+				throw new Error(`${firstLine(error)}.${await closest(missing)}`, { cause: error });
+			}
+		};
 		/** Where a target is: `@x,y` as it is, or the middle of the first element that matches it. */
 		const point = async (target: string): Promise<string[]> => {
 			const at = /^@\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)$/.exec(target.trim());
 			if (at) return [at[1], at[2]];
 			// role=… is matched as everywhere; anything else (a label, #id, text=…) the way the runner finds a label.
-			const label = selectorLabel(target);
+			const label = readable(selectorLabel(target));
 			const match = /^role=/.test(target.trim())
 				? matcher(target)
-				: (node: { name: string; value?: string }) => node.name === label || node.value === label;
+				: (node: { name: string; value?: string }) =>
+						readable(node.name) === label || readable(node.value ?? '') === label;
 			const deadline = Date.now() + 10_000;
 			for (;;) {
-				const node = parseNodes((await runner.send(['tree'])) ?? '').find(match);
+				const nodes = await tree();
+				const node = nodes.find(match);
 				if (node?.width)
 					return [String(node.x! + node.width / 2), String(node.y! + node.height! / 2)];
-				if (Date.now() > deadline) throw new Error(`Nothing on screen matches ${target}.`);
+				if (Date.now() > deadline)
+					throw new Error(
+						`Nothing on screen matches ${target}.${candidatesText(
+							target,
+							nodes.map((each) => ({ role: each.role, name: each.name || each.value || '' }))
+						)}`
+					);
 				await sleep(250);
 			}
 		};
 		/** Labels and ids go straight to the runner, which finds them itself; points and roles through the tree. */
 		const byLabel = (target: string) => !/^(@|role=)/.test(target.trim());
+		/** A label as the app most likely holds it: composed (NFC), as typed on almost every system. */
+		const labelOf = (target: string) => selectorLabel(target).normalize('NFC');
 		const press = async (target: string) =>
-			byLabel(target)
-				? send('tap', selectorLabel(target))
-				: send('press', ...(await point(target)));
+			byLabel(target) ? send('tap', labelOf(target)) : send('press', ...(await point(target)));
 		if ('click' in step) return press(step.click);
 		if ('tap' in step) return press(step.tap);
 		// A context menu on iOS is a long press: the right-click of a flow written for the web or a Mac does the same.
@@ -685,20 +713,42 @@ export class IosSimulatorDriver implements Driver {
 		if ('rightclick' in step) return send('longpress', ...(await point(step.rightclick)));
 		if ('drag' in step) return send('drag', ...(await point(step.drag)), ...(await point(step.to)));
 		if ('fill' in step) {
-			if (byLabel(step.fill)) return send('fill', selectorLabel(step.fill), step.with);
+			if (byLabel(step.fill)) return send('fill', labelOf(step.fill), step.with);
 			await send('press', ...(await point(step.fill)));
 			return send('type', step.with);
 		}
 		if ('type' in step) return send('type', step.type);
 		if ('wait' in step)
 			return byLabel(step.wait)
-				? send('wait', selectorLabel(step.wait), '15')
+				? send('wait', labelOf(step.wait), '15')
 				: void (await point(step.wait));
-		if ('gone' in step) return send('gone', selectorLabel(step.gone), '15');
+		if ('gone' in step) return send('gone', labelOf(step.gone), '15');
+		// The navigation bar's back button: the leftmost button in the top bar, as a person reaches for it.
+		if ('back' in step) {
+			const nodes = await tree();
+			const bars = nodes.filter((node) => node.role === 'navigation');
+			const back = nodes
+				.filter(
+					(node) =>
+						node.role === 'button' &&
+						node.width &&
+						bars.some(
+							(bar) =>
+								node.path.startsWith(`${bar.path}.`) &&
+								node.x! + node.width! / 2 < bar.x! + (bar.width ?? 0) / 3
+						)
+				)
+				.sort((a, b) => a.x! - b.x!)[0];
+			if (!back)
+				throw new Error(
+					"back found no back button in a navigation bar on screen; tap the app's own control instead."
+				);
+			return send('press', String(back.x! + back.width! / 2), String(back.y! + back.height! / 2));
+		}
 		if ('scroll' in step && typeof step.scroll === 'number')
 			return send('swipe', step.scroll > 0 ? 'up' : 'down');
 		throw new Error(
-			`${Object.keys(step)[0]} isn't something a simulator can do; it takes taps, long presses, drags, typing, waits and swipes.`
+			`${Object.keys(step)[0]} isn't something a simulator can do; it takes taps, long presses, drags, typing, waits, swipes and back.`
 		);
 	}
 }

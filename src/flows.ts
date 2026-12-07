@@ -15,7 +15,8 @@ import { createHash } from 'node:crypto';
 import { basename, join, resolve } from 'node:path';
 import { parse, stringify } from 'yaml';
 import type { Locator, Page } from 'playwright';
-import { UsageError } from './errors.ts';
+import { firstLine, UsageError } from './errors.ts';
+import { candidatesText, plainWords, roleFamily, snapshotCandidates } from './match.ts';
 
 /**
  * A step. Where a step takes an element, it is a Playwright selector (CSS, `text=`, `role=`), a ref a session listed
@@ -258,13 +259,32 @@ function aim(page: Page, target: string): { point: { x: number; y: number } } | 
 
 /**
  * An element named the way a person would: a ref from a session's list (`e12`, `f1e3` in a frame), the shortcuts
- * `label=`, `placeholder=`, `alt=`, `title=` and `testid=` (Playwright's getByLabel and friends), or any Playwright
- * selector (`text=`, `role=`, CSS).
+ * `label=`, `placeholder=`, `alt=`, `title=` and `testid=` (Playwright's getByLabel and friends), plain words
+ * (`Save draft`: the element with that name, label, text or title, as on iOS and in Mac windows), or any Playwright
+ * selector (`text=`, `role=`, CSS). A toggle written as `role=switch`, `role=checkbox` or `role=toggle` finds the
+ * control under any of those roles, since platforms (and web components) disagree on which a toggle is.
  */
 export function locate(page: Page, target: string): Locator {
 	const trimmed = target.trim();
 	const ref = /^(?:ref=)?((?:f\d+)?e\d+)$/.exec(trimmed);
 	if (ref) return page.getByRef(ref[1]);
+	const toggle = /^role=(switch|checkbox|toggle)(\[.*)?$/.exec(trimmed);
+	if (toggle) {
+		const [first, ...rest] = roleFamily(toggle[1])
+			.filter((role) => role !== 'toggle')
+			.map((role) => page.locator(`role=${role}${toggle[2] ?? ''}`));
+		return rest.reduce((all, each) => all.or(each), first).first();
+	}
+	if (plainWords(trimmed)) {
+		const exact = { exact: true };
+		return page
+			.getByRole('button', { name: trimmed, ...exact })
+			.or(page.getByLabel(trimmed, exact))
+			.or(page.getByText(trimmed, exact))
+			.or(page.getByTitle(trimmed, exact))
+			.or(page.getByPlaceholder(trimmed, exact))
+			.first();
+	}
 	const by = /^(label|placeholder|alt|title|testid)=(.+)$/.exec(trimmed);
 	if (by) {
 		const value = by[2].replace(/^(['"])(.*)\1$/, '$2');
@@ -283,8 +303,63 @@ export function locate(page: Page, target: string): Locator {
 	return page.locator(trimmed).first();
 }
 
-/** Does one step (anything but `shot`) in a page. */
+/** The element a step names, if it names one: what a failure's "closest on screen" is measured against. */
+function stepTarget(step: Step): string | undefined {
+	for (const key of [
+		'click',
+		'dblclick',
+		'rightclick',
+		'tap',
+		'longpress',
+		'hover',
+		'focus',
+		'drag',
+		'fill',
+		'select',
+		'scroll',
+		'wait',
+		'gone'
+	]) {
+		const value = (step as Record<string, unknown>)[key];
+		if (typeof value === 'string') return value;
+	}
+	return undefined;
+}
+
+/**
+ * Does one step (anything but `shot`) in a page. When the element it names isn't found, the error's first line says
+ * what on the page has the closest name.
+ */
 export async function doStep(page: Page, step: Step, host: StepHost): Promise<void> {
+	try {
+		await stepInPage(page, step, host);
+	} catch (error) {
+		const target = stepTarget(step);
+		if (!target || !/timeout|waiting for|resolved to 0/i.test(firstLine(error))) throw error;
+		const snapshot = await page
+			.locator('body')
+			.ariaSnapshot({ timeout: 2000 })
+			.catch(() => '');
+		const close = candidatesText(target, snapshotCandidates(snapshot));
+		if (!close) throw error;
+		throw new Error(`${firstLine(error)}${close}`, { cause: error });
+	}
+}
+
+/** A tap where the page has no touch screen (a desktop browser) is a click: one flow works on phone and desktop. */
+async function tapOrClick(page: Page, target: string): Promise<void> {
+	const aimed = aim(page, target);
+	try {
+		if ('point' in aimed) await page.touchscreen.tap(aimed.point.x, aimed.point.y);
+		else await aimed.at.tap({ timeout: TIMEOUT });
+	} catch (error) {
+		if (!/does not support tap|hasTouch/i.test(firstLine(error))) throw error;
+		if ('point' in aimed) await page.mouse.click(aimed.point.x, aimed.point.y);
+		else await aimed.at.click({ timeout: TIMEOUT });
+	}
+}
+
+async function stepInPage(page: Page, step: Step, host: StepHost): Promise<void> {
 	const pointer = async (target: string, button: 'left' | 'right', count: number) => {
 		const aimed = aim(page, target);
 		if ('point' in aimed)
@@ -303,11 +378,8 @@ export async function doStep(page: Page, step: Step, host: StepHost): Promise<vo
 	if ('click' in step) await pointer(step.click, 'left', 1);
 	else if ('dblclick' in step) await pointer(step.dblclick, 'left', 2);
 	else if ('rightclick' in step) await pointer(step.rightclick, 'right', 1);
-	else if ('tap' in step) {
-		const aimed = aim(page, step.tap);
-		if ('point' in aimed) await page.touchscreen.tap(aimed.point.x, aimed.point.y);
-		else await aimed.at.tap({ timeout: TIMEOUT });
-	} else if ('longpress' in step) {
+	else if ('tap' in step) await tapOrClick(page, step.tap);
+	else if ('longpress' in step) {
 		const { x, y } = await pointAt(step.longpress);
 		await page.mouse.move(x, y);
 		await page.mouse.down();

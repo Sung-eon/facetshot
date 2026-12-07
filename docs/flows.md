@@ -48,7 +48,7 @@ The second column is how a step is written in a flow file; the third is the same
 | click                    | `click: <element>`                      | `click:<element>`           | clicks it                                                        |
 | double-click             | `dblclick: <element>`                   | `dblclick:<element>`        | double-clicks it                                                 |
 | right-click              | `rightclick: <element>`                 | `rightclick:<element>`      | right-clicks it, to open a context menu                          |
-| tap                      | `tap: <element>`                        | `tap:<element>`             | taps it (touch devices)                                          |
+| tap                      | `tap: <element>`                        | `tap:<element>`             | taps it; a click where there's no touch screen (desktop)         |
 | long press               | `longpress: <element>`                  | `longpress:<element>`       | presses and holds it for 0.8 s                                   |
 | hover                    | `hover: <element>`                      | `hover:<element>`           | moves the pointer over it                                        |
 | focus                    | `focus: <element>`                      | `focus:<element>`           | focuses it                                                       |
@@ -80,22 +80,33 @@ the persona a `storageState` file instead ([Personas](auth-and-data.md#personas)
 
 Wherever a step takes `<element>`, you can write any of these:
 
-| Write                           | Means                                                                                     |
-| ------------------------------- | ----------------------------------------------------------------------------------------- |
-| `role=button[name='Save']`      | an element by its accessible role and name. It survives most layout and style changes     |
-| `text=Forgot password?`         | an element by its visible text                                                            |
-| `label=Email`                   | the field with that label                                                                 |
-| `placeholder=Search`            | the field with that placeholder                                                           |
-| `alt=Logo`                      | the image with that alt text                                                              |
-| `title=Close`                   | the element with that `title` attribute                                                   |
-| `testid=menu`                   | the element with `data-testid="menu"`                                                     |
-| `#submit`, `.card:nth-child(2)` | plain CSS, or any other [Playwright selector](https://playwright.dev/docs/other-locators) |
-| `@x,y`                          | a point, in CSS pixels from the top left of the screen                                    |
-| `e14`                           | in a [session](sessions.md), the element with that ref in the latest list                 |
+| Write                           | Means                                                                                         |
+| ------------------------------- | --------------------------------------------------------------------------------------------- |
+| `Save draft`, `새 음성 메모`    | plain words: the element with that name, label, text, title or placeholder, on every platform |
+| `role=button[name='Save']`      | an element by its accessible role and name. It survives most layout and style changes         |
+| `text=Forgot password?`         | an element by its visible text                                                                |
+| `label=Email`                   | the field with that label                                                                     |
+| `placeholder=Search`            | the field with that placeholder                                                               |
+| `alt=Logo`                      | the image with that alt text                                                                  |
+| `title=Close`                   | the element with that `title` attribute                                                       |
+| `testid=menu`                   | the element with `data-testid="menu"`                                                         |
+| `#submit`, `.card:nth-child(2)` | plain CSS, or any other [Playwright selector](https://playwright.dev/docs/other-locators)     |
+| `@x,y`                          | a point, in CSS pixels from the top left of the screen                                        |
+| `e14`                           | in a [session](sessions.md), the element with that ref in the latest list                     |
 
 `label=`, `placeholder=`, `alt=`, `title=` and `testid=` use Playwright's `getByLabel`, `getByPlaceholder`,
 `getByAltText`, `getByTitle` and `getByTestId`. `role=` and `text=` are Playwright's own selector engines. When
 several elements match, the first one is used.
+
+To write one flow for the web, the iOS simulator and Mac windows:
+
+- **Plain words** are words with a space, a capital or a letter outside English (`Save`, `Save draft`, `받아쓰기`) and
+  no selector syntax. A single lowercase word (`button`) is still a CSS tag name.
+- **Toggles:** `role=switch`, `role=checkbox` and `role=toggle` all find a toggle, whichever role the platform gives
+  it (iOS and Mac call it a switch; a web page may draw a checkbox).
+- **Names** are compared as a person reads them on iOS and Mac: any case, runs of spaces as one, and Hangul or
+  accented letters the same whether composed or not.
+- **`tap`** is a click on a page without a touch screen, so a flow written for the phone also runs on desktop.
 
 ## Finding the steps
 
@@ -126,8 +137,11 @@ The run plays the same steps everywhere, so the screenshots can be compared from
 The screenshots the flow didn't reach are reported as failed, with the step that stopped it:
 
 ```
-delete-account.error phone/light: step 6 of delete-account ({"click":"role=button[name='Delete']"}) didn't work: Timeout 10000ms exceeded.
+delete-account.error phone/light: step 6 of delete-account ({"click":"role=button[name='Delete']"}) didn't work: Timeout 10000ms exceeded. Closest on screen: button "Delete account".
 ```
+
+When the element a step names isn't there, the message ends with the elements on screen whose names come closest,
+on every platform, so a misspelt or renamed label shows at once.
 
 The contact sheet then shows how far the flow got on each device.
 
@@ -135,14 +149,14 @@ The contact sheet then shows how far the flow got on each device.
 
 The same flow file works outside the browser. This table is the one place that says which steps work where:
 
-| Where                                | Steps that work                                                                                                                                                                                                | Elements named by                                                                         |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Electron, Tauri's UI in WebKit       | every step, as in a browser; `menu:` in Electron                                                                                                                                                               | everything above                                                                          |
-| Native Mac apps, Tauri's real window | every step but `longpress`, `back`, `forward` and `reload` ([how each is done](desktop.md#steps-in-a-mac-window))                                                                                              | `role=`, `text=`, `label=`, `title=` (the whole name, any case), a point, a session's ref |
-| iOS simulator                        | `click`/`tap`, `longpress` (and `rightclick`, which becomes a long press), `drag`, `fill`, `type`, `wait` for an element or a number of ms, `gone`, `scroll` by pixels (a swipe), `goto` ([how](ios.md#flows)) | `role=`, `text=`, `#id`, an accessibility label, a point                                  |
+| Where                                | Steps that work                                                                                                                                                                                                                                           | Elements named by                                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Electron, Tauri's UI in WebKit       | every step, as in a browser; `menu:` in Electron                                                                                                                                                                                                          | everything above                                                                                       |
+| Native Mac apps, Tauri's real window | every step but `longpress`, `back`, `forward` and `reload` ([how each is done](desktop.md#steps-in-a-mac-window))                                                                                                                                         | plain words, `role=`, `text=`, `label=`, `title=` (the whole name, any case), a point, a session's ref |
+| iOS simulator                        | `click`/`tap`, `longpress` (and `rightclick`, which becomes a long press), `drag`, `fill`, `type`, `wait` for an element or a number of ms, `gone`, `scroll` by pixels (a swipe), `back` (the navigation bar's back button), `goto` ([how](ios.md#flows)) | plain words (an accessibility label), `role=`, `text=`, `#id`, a point                                 |
 
-On the iOS simulator, `dblclick`, `hover`, `focus`, `press`, `select`, `scroll` to an element, `menu`, `back`,
-`forward` and `reload` aren't available, and `wait` with a number isn't a pause yet
+On the iOS simulator, `dblclick`, `hover`, `focus`, `press`, `select`, `scroll` to an element, `menu`, `forward` and
+`reload` aren't available, and `wait` with a number isn't a pause yet
 ([status](status.md#known-limits)). CSS selectors work only in pages (browsers, Electron, Tauri's UI in WebKit).
 
 On apps, a point is in points from the top left of the window (Mac) or the screen (iOS). A flow for an app starts
