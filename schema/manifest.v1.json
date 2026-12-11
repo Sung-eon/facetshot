@@ -42,6 +42,10 @@
 			"type": "integer",
 			"description": "Time before the first picture: builds, servers, sign-in, test data."
 		},
+		"pausedMs": {
+			"type": "integer",
+			"description": "Time flows spent in fixed pauses (wait: <ms>), summed over every device and variant they ran on."
+		},
 		"root": {
 			"type": "string",
 			"description": "The project folder (where the config is)."

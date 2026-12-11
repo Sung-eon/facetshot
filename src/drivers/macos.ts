@@ -28,6 +28,7 @@ import {
 	bundleExecutable,
 	deepLink,
 	obtainApp,
+	AFTER_STEP,
 	settle,
 	waitForFile,
 	type BuiltApp
@@ -119,6 +120,8 @@ export interface Launched {
 	sizeNote?: string;
 	/** What the app printed and wrote to the system log since it started. */
 	log: LogBook;
+	/** When the last step was done in it: its ready file says nothing about what a step changed. */
+	steppedAt?: number;
 	stop(): Promise<void>;
 }
 
@@ -354,9 +357,11 @@ export async function shootMacWindow(
 	// A window that isn't key draws its controls inactive: the screenshot is of the window as a person using it sees it.
 	if (!(await raise(finder, running.pid)))
 		notes.push("The app didn't come to the front, so its window may look inactive.");
-	if (running.ready === undefined) await sleep(500);
+	const sinceStep = running.steppedAt === undefined ? undefined : Date.now() - running.steppedAt;
+	if (running.ready === undefined && sinceStep === undefined) await sleep(500);
 	const settled = await settle((to) => capture(finder, running.pid, to), file, {
-		cap: running.ready ? 3000 : 8000,
+		cap: running.ready && sinceStep === undefined ? 3000 : 8000,
+		min: sinceStep === undefined ? 0 : Math.max(0, AFTER_STEP - sinceStep),
 		signal
 	});
 	if (!settled.stable)
@@ -432,7 +437,10 @@ export class MacWindowDriver implements Driver {
 			report(out);
 		};
 		// Steps that move the pointer or type go to the front app: one Mac window run at a time holds the screen.
-		const act = async (step: Step) => (await MacUi.of(running!.pid, ctx.log)).step(step);
+		const act = async (step: Step) => {
+			await (await MacUi.of(running!.pid, ctx.log)).step(step);
+			running!.steppedAt = Date.now();
+		};
 		try {
 			await playOnMac(cell, ctx.root, { open, act, picture }, started, report);
 		} finally {

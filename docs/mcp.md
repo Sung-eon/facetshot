@@ -38,11 +38,12 @@ Some parameters have different names from the command-line options they match:
 
 ## `capture`
 
-Takes screenshots and returns a summary and one contact sheet per screen.
+Takes screenshots and returns a summary and one contact sheet per screen. Sheets and every screenshot facetshot sends
+are no larger than the model reads at full size ([Contact sheets](concepts.md#contact-sheets)).
 
 **Returns** the summary as text (counts, sheet paths, failures, findings), then one JPEG contact sheet per screen (at
 most 4; the rest are named in a text line), and `structuredContent` with the run id, folder, counts, screens, grouped
-findings, log file paths, `timings` (what getting ready went on) and `coverage.missing`: each device × variant asked
+findings, log file paths, `timings` (what getting ready went on), `pausedMs` (fixed pauses in flows) and `coverage.missing`: each device × variant asked
 for that has no screenshot, or whose screenshots were taken without some of the variant's settings, with `why`.
 
 | Parameter  | Type               | Meaning                                                                                                                                                                                     |
@@ -89,7 +90,7 @@ most 4), and the same `structuredContent` as `capture`.
 
 ## `inspect`
 
-Returns screenshots from a run, scaled to fit 1568 pixels, each with its findings, notes and log lines. With a
+Returns screenshots from a run, as large as the model reads them ([Contact sheets](concepts.md#contact-sheets)), each with its findings, notes and log lines. With a
 `device` and a `variant` it returns that one screenshot. Leave either out to get the screen's screenshots that
 failed, have problems or changed, at most 4.
 

@@ -71,7 +71,8 @@ screen), `logLevel` (`debug`, `info` default, `warn`, `error`; `debug` adds ever
 ## Output limits
 
 - `capture` returns at most four sheets per call (`FACETSHOT_MCP_MAX_IMAGES`); the rest are named with their paths.
-- Images are scaled to fit 1568 pixels on the long side.
+- Images are no larger than the model reads without shrinking them: `imageSize` in the config, `large` (Claude Opus
+  4.7 and later, the default) or `standard` (other models).
 - A session response lists at most 200 elements, only those on screen (scroll to reach the rest), and the last 40
   log lines. `inspect` shows the last 60 log lines of a screenshot.
 

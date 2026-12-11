@@ -24,6 +24,7 @@ import { listing } from './listing.ts';
 import type { CellResult, Manifest } from './types.ts';
 import { VERSION } from './version.ts';
 import { parseStep } from './flows.ts';
+import { imageSize } from './output/budget.ts';
 
 interface Parsed {
 	command: string;
@@ -64,7 +65,7 @@ const VALUED = new Set([
 	'out',
 	'diff',
 	'config',
-	'sheet-width',
+	'image-size',
 	'agent',
 	'c',
 	'do',
@@ -356,7 +357,10 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
 		diff: typeof flags.diff === 'string' ? flags.diff : undefined,
 		out: typeof flags.out === 'string' ? flags.out : undefined,
 		clean: flags.clean === true,
-		sheetWidth: typeof flags['sheet-width'] === 'string' ? Number(flags['sheet-width']) : undefined,
+		imageSize:
+			typeof flags['image-size'] === 'string'
+				? imageSize(flags['image-size'], '--image-size')
+				: undefined,
 		steps: typeof flags.do === 'string' ? flags.do.split('\n').map(parseStep) : undefined,
 		checkOnly
 	});

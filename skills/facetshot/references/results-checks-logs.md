@@ -13,12 +13,17 @@ runs are kept.
 
 | File                              | What it is                                                                                   |
 | --------------------------------- | -------------------------------------------------------------------------------------------- |
-| `<screen>.sheet.jpg`              | the contact sheet: rows are devices, columns are variants                                    |
+| `<screen>.sheet.jpg`              | the contact sheet: rows are devices, columns are variants, sized for a model to read whole   |
 | `<screen>/<device>.<variant>.png` | each screenshot at full resolution (`.diff.png` beside it after a compare)                   |
 | `manifest.json`                   | every screenshot's status, error, timing, findings, notes, diff and log counts               |
 | `logs.txt`, `logs.ndjson`         | what the pages, apps and servers logged, per screenshot (text, and one JSON object per line) |
 | `summary.md`                      | the summary as Markdown                                                                      |
 | `report.html`                     | every screenshot on one page                                                                 |
+
+A sheet is no larger than the model reads without shrinking it (`imageSize` in the config: `large` for Claude Opus
+4.7 and later, `standard` for other models), and every screenshot on it is drawn at one scale. Each row says how
+large its text is drawn (`text at 44%`); below about 50%, read small text with `inspect` (full size, or a region)
+rather than squinting at the sheet.
 
 Screenshot notes say what a screenshot can't show or didn't get: a variant setting the platform didn't apply, a
 window the app wouldn't size, a screen that kept changing. Read them before drawing conclusions.

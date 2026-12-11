@@ -41,6 +41,7 @@ import {
 	deepLink,
 	obtainApp,
 	selectorLabel,
+	AFTER_STEP,
 	settle,
 	waitForFile,
 	type BuiltApp
@@ -546,8 +547,11 @@ export class IosSimulatorDriver implements Driver {
 	): Promise<void> {
 		const apple = ctx.config.apple!;
 		const started = Date.now();
+		/** When the last flow step was done: the app's ready file says nothing about what a step changed. */
+		let steppedAt: number | undefined;
 		const open = async (address: string) => {
 			const filled = fillAddress(cell, address, ctx.values);
+			steppedAt = undefined;
 			rmSync(sim.readyFile, { force: true });
 			// Through the runner: `simctl openurl` stops at the system's "Open in …?" question every time.
 			await sim.runner!.send(['open', deepLink(apple, filled)]);
@@ -556,13 +560,15 @@ export class IosSimulatorDriver implements Driver {
 			const out = result(cell, { screen });
 			const extra = [...notes];
 			let ready: boolean | undefined;
-			if (apple.readyFile) {
+			const sinceStep = steppedAt === undefined ? undefined : Date.now() - steppedAt;
+			// After a step, the ready file says nothing: the screen is shot once it has stopped changing (below).
+			if (sinceStep === undefined && apple.readyFile) {
 				ready = await waitForFile(sim.readyFile, READY_TIMEOUT, ctx.signal);
 				if (!ready)
 					extra.push(
 						`The app didn't write its ready file within ${READY_TIMEOUT / 1000} s; shot when the screen stopped changing.`
 					);
-			} else {
+			} else if (sinceStep === undefined) {
 				// Nothing tells when the app has taken the address in: a moment for it to start changing.
 				await sleep(500);
 			}
@@ -576,7 +582,11 @@ export class IosSimulatorDriver implements Driver {
 						await shoot(file);
 						return { stable: true, ms: SETTLE_AFTER_READY };
 					})
-				: await settle(shoot, file, { cap: 8000, signal: ctx.signal });
+				: await settle(shoot, file, {
+						cap: 8000,
+						min: sinceStep === undefined ? 0 : Math.max(0, AFTER_STEP - sinceStep),
+						signal: ctx.signal
+					});
 			if (!settled.stable)
 				extra.push(
 					`Still changing after ${(settled.ms / 1000).toFixed(1)} s; this is the last screenshot.`
@@ -626,7 +636,10 @@ export class IosSimulatorDriver implements Driver {
 						shots += 1;
 						await picture(`${cell.screen}.${step.shot}`);
 					} else {
+						steppedAt = Date.now();
 						await this.step(sim, step, open);
+						// `goto` opened an address, whose ready file counts again.
+						if (!('goto' in step)) steppedAt = Date.now();
 					}
 				} catch (error) {
 					throw new Error(

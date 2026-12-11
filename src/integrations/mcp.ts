@@ -20,6 +20,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { loadConfig } from '../config.ts';
+import { imageSize, type ImageSize } from '../output/budget.ts';
 import { explain } from '../errors.ts';
 import { coverageGaps, groupFindings, summarize } from '../output/manifest.ts';
 import { crop, encodePng, fit, readPng } from '../output/image.ts';
@@ -32,9 +33,14 @@ import { parseStep } from '../flows.ts';
 import { describeView, type View } from '../session.ts';
 import type { LogLevel } from '../logs.ts';
 
-/** How much image a single answer may carry: sheets, and the longest side of an inspected screenshot. */
+/** How many sheets a single answer may carry. Each image is no larger than the model reads (`output/budget.ts`). */
 const MAX_SHEETS = Number(process.env.FACETSHOT_MCP_MAX_IMAGES ?? 4);
-const MAX_SIDE = 1568;
+
+/** The size of image the config asks for; the default when there is no config to read. */
+async function modelImageSize(): Promise<ImageSize> {
+	const loaded = await loadConfig({ file: configFile(), cwd: cwd() }).catch(() => undefined);
+	return imageSize(loaded?.config.imageSize);
+}
 
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 
@@ -90,6 +96,7 @@ function runData(manifest: Manifest): Record<string, unknown> {
 		errors: manifest.errors,
 		coverage: { missing: coverageGaps(manifest) },
 		timings: manifest.timings,
+		pausedMs: manifest.pausedMs,
 		screens: manifest.screens.map((screen) => ({
 			...screen,
 			sheet: screen.sheet ? join(manifest.out, screen.sheet) : undefined
@@ -203,7 +210,7 @@ export function createServer(): McpServer {
 		{
 			title: 'Take screenshots',
 			description:
-				'Takes screenshots of screens on several devices and variants and returns one contact sheet per screen (rows = devices, columns = variants), plus a short summary of failures and problems found.',
+				'Takes screenshots of screens on several devices and variants and returns one contact sheet per screen (rows = devices, columns = variants, every screenshot at one scale; each row says how large its text is drawn), plus a short summary of failures and problems found.',
 			inputSchema: {
 				...targetsShape,
 				images: z
@@ -329,7 +336,7 @@ export function createServer(): McpServer {
 		{
 			title: 'Look closer',
 			description:
-				"Returns screenshots from a run at full size (scaled to fit 1568 px) with their problems and log lines. Give a screen, device and variant for one screenshot (and optionally a region of it); leave out device or variant to get that screen's screenshots that failed, have problems or changed (at most 4).",
+				"Returns screenshots from a run as large as the model reads them (the config's imageSize) with their problems and log lines; use it when a contact sheet's row says its text is drawn small. Give a screen, device and variant for one screenshot (and optionally a region of it); leave out device or variant to get that screen's screenshots that failed, have problems or changed (at most 4).",
 			inputSchema: {
 				screen: z.string().describe('The screen name as the summary shows it.'),
 				device: z.string().optional(),
@@ -418,7 +425,7 @@ export function createServer(): McpServer {
 					}
 					content.push({
 						type: 'image',
-						data: encodePng(fit(image, MAX_SIDE)).toString('base64'),
+						data: encodePng(fit(image, imageSize(loaded.config.imageSize))).toString('base64'),
 						mimeType: 'image/png'
 					});
 				}
@@ -451,14 +458,14 @@ export function createServer(): McpServer {
 	);
 
 	/** A view as text and, unless turned off, the screenshot; the same view as data for clients that read it. */
-	const viewAnswer = (view: View) => ({
+	const viewAnswer = async (view: View) => ({
 		content: [
 			{ type: 'text', text: describeView(view) },
 			...(view.image
 				? [
 						{
 							type: 'image',
-							data: encodePng(fit(readPng(view.image), MAX_SIDE)).toString('base64'),
+							data: encodePng(fit(readPng(view.image), await modelImageSize())).toString('base64'),
 							mimeType: 'image/png'
 						}
 					]

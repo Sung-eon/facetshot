@@ -93,5 +93,7 @@ however many terminals or agents are asking:
 - Give `web.build` precise `inputs`: everything the build reads, and nothing it doesn't (not `node_modules`, not test
   folders). Otherwise unrelated edits cause rebuilds.
 - Add `ready` rules for pages that never go quiet, so they don't wait for the [readiness timeout](configuration.md#webready).
+- Leave fixed pauses (`wait: 2000`) out of flows: a screenshot already waits for the screen to settle, and a pause
+  is paid again on every device and variant. The summary's `Fixed pauses:` line says how much they cost.
 - Run `check` first, and take screenshots only of the screens worth seeing.
 - Keep your `default` profile small, and use `-p full` when you need everything.

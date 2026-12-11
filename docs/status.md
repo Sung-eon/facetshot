@@ -46,6 +46,10 @@ there yet. Reports are welcome. No [CI](ci.md) provider has been tried yet.
   the closest names listed when a label isn't found, and labels sent composed (NFC) are written and unit-tested but
   haven't been run on a simulator. On the web and in Mac windows they are covered by `test/match.test.ts` and
   `test/mac.test.ts`.
+- **Waiting after a step:** a screenshot after a step waits until the screen stops changing (at least 0.6 s after
+  it) on iOS, in Mac windows and in Tauri's window. On iOS this is written but hasn't been run on a simulator.
+- **Contact sheet sizes:** `large` and `standard` follow Claude's published image limits. Other models' limits
+  haven't been checked; `standard` is the smaller, safer choice for them.
 - **Sessions** don't open iOS simulators or Storybook stories yet. Use [flows](flows.md) for those.
 - **Flutter on macOS:** Flutter 3.24's own build tool fails `flutter build macos` with recent Xcode versions (it
   misreads `lipo`'s output), so a Flutter Mac app hasn't been run end to end. Use a newer Flutter; the web build is

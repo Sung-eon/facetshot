@@ -277,7 +277,10 @@ export class TauriDriver implements Driver {
 						ctx.root,
 						{
 							open: (address) => window!.open(fill(address, ctx.values)),
-							act: async (step) => (await MacUi.of(window!.launched.pid, ctx.log)).step(step),
+							act: async (step) => {
+								await (await MacUi.of(window!.launched.pid, ctx.log)).step(step);
+								window!.launched.steppedAt = Date.now();
+							},
 							picture
 						},
 						started,

@@ -1,9 +1,10 @@
 /**
- * Small image work without an image library: crop a PNG and scale it down so its longer side fits a limit. Box
+ * Small image work without an image library: crop a PNG and scale it down to what a model reads at full size. Box
  * filtering keeps text legible when shrinking, which is what a model reading a screenshot needs.
  */
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
+import { DEFAULT_IMAGE_SIZE, sizeFor, type ImageSize } from './budget.ts';
 
 export interface Region {
 	x: number;
@@ -29,19 +30,19 @@ export function crop(image: PNG, region: Region): PNG {
 	return out;
 }
 
-/** Shrinks so the longer side is at most `max` pixels (never enlarges). */
-export function fit(image: PNG, max: number): PNG {
-	const factor = Math.max(image.width, image.height) / max;
-	if (factor <= 1) return image;
-	const width = Math.max(1, Math.round(image.width / factor));
-	const height = Math.max(1, Math.round(image.height / factor));
+/** Shrinks to the largest size a model reads without shrinking it again (never enlarges); see `budget.ts`. */
+export function fit(image: PNG, size: ImageSize = DEFAULT_IMAGE_SIZE): PNG {
+	const { width, height } = sizeFor(image.width, image.height, size);
+	if (width === image.width && height === image.height) return image;
+	const fx = image.width / width;
+	const fy = image.height / height;
 	const out = new PNG({ width, height });
 	for (let oy = 0; oy < height; oy += 1) {
-		const y0 = Math.floor(oy * factor);
-		const y1 = Math.min(image.height, Math.max(y0 + 1, Math.floor((oy + 1) * factor)));
+		const y0 = Math.floor(oy * fy);
+		const y1 = Math.min(image.height, Math.max(y0 + 1, Math.floor((oy + 1) * fy)));
 		for (let ox = 0; ox < width; ox += 1) {
-			const x0 = Math.floor(ox * factor);
-			const x1 = Math.min(image.width, Math.max(x0 + 1, Math.floor((ox + 1) * factor)));
+			const x0 = Math.floor(ox * fx);
+			const x1 = Math.min(image.width, Math.max(x0 + 1, Math.floor((ox + 1) * fx)));
 			let r = 0;
 			let g = 0;
 			let b = 0;

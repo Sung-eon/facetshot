@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { Cell, CellResult, Config, Manifest } from './types.ts';
 import { plan, targetsOf, type PlanRequest } from './plan.ts';
-import { inlineFlow, type Step } from './flows.ts';
+import { inlineFlow, loadFlow, pausesOf, type Step } from './flows.ts';
 import { Runtime } from './engine/runtime.ts';
 import { Pool } from './engine/scheduler.ts';
 import { ensureService, within } from './engine/procs.ts';
@@ -23,6 +23,7 @@ import { expandHome, homeFolder } from './config.ts';
 import { prepareFixtures } from './fixtures.ts';
 import { diffImages } from './output/diff.ts';
 import { drawSheet } from './output/sheet.ts';
+import { imageSize, type ImageSize } from './output/budget.ts';
 import { writeManifest } from './output/manifest.ts';
 import { explain, firstLine, UsageError } from './errors.ts';
 import { failed, type Driver, type RunContext } from './drivers/driver.ts';
@@ -43,8 +44,8 @@ export interface RunRequest extends PlanRequest {
 	out?: string;
 	/** Empty the output folder first. */
 	clean?: boolean;
-	/** Contact sheet width. */
-	sheetWidth?: number;
+	/** How large the contact sheets are: the size of image the reading model takes (`output/budget.ts`). Default: the config's. */
+	imageSize?: ImageSize;
 }
 
 export interface RunOptions {
@@ -327,7 +328,15 @@ export async function run(request: RunRequest, options: RunOptions): Promise<Man
 					cells,
 					deviceNames,
 					variantNames,
-					{ width: request.sheetWidth }
+					{
+						size: imageSize(request.imageSize ?? ctx.config.imageSize),
+						devices: Object.fromEntries(
+							planned.devices.map((device) => [
+								device.name,
+								{ width: device.width, height: device.height }
+							])
+						)
+					}
 				);
 			}
 		});
@@ -335,12 +344,22 @@ export async function run(request: RunRequest, options: RunOptions): Promise<Man
 		const order = (r: CellResult) =>
 			`${r.screen}|${deviceNames.indexOf(r.device)}|${variantNames.indexOf(r.variant)}`;
 		results.sort((a, b) => order(a).localeCompare(order(b)));
+		// Fixed pauses in flows, once for each device and variant a flow ran on.
+		const pausedMs = planned.cells.reduce((sum, cell) => {
+			if (cell.target.kind !== 'flow') return sum;
+			try {
+				return sum + pausesOf(loadFlow(cell.target.value, root));
+			} catch {
+				return sum;
+			}
+		}, 0);
 		const manifest: Manifest = {
 			version: 1,
 			runId,
 			startedAt: new Date(started).toISOString(),
 			ms: Date.now() - started,
 			prepareMs,
+			pausedMs: pausedMs || undefined,
 			timings: ctx.timings,
 			root,
 			out: runDir,

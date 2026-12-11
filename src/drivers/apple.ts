@@ -180,6 +180,9 @@ export function bundleExecutable(app: string): string {
 	return join(app, 'Contents', 'MacOS', name || basename(app).replace(/\.app$/, ''));
 }
 
+/** How long after a step its screen may take to start changing: a screenshot right after a step waits at least this. */
+export const AFTER_STEP = 600;
+
 export interface Settled {
 	stable: boolean;
 	ms: number;
@@ -188,12 +191,13 @@ export interface Settled {
 /**
  * Takes screenshots until two in a row, `gap` ms apart, are the same: the screen has stopped changing. Gives up after
  * `cap` ms and keeps the last one. A screen that never stops (a spinner, a clock with seconds) costs the whole cap.
+ * Two same screenshots count only after `min` ms: right after a press, the screen may not have started to change.
  * The kept screenshot ends up in `file`; the scratch screenshots beside it are removed.
  */
 export async function settle(
 	take: (file: string) => Promise<void>,
 	file: string,
-	options: { gap?: number; cap: number; signal?: AbortSignal }
+	options: { gap?: number; cap: number; min?: number; signal?: AbortSignal }
 ): Promise<Settled> {
 	const started = Date.now();
 	const gap = options.gap ?? 250;
@@ -208,7 +212,7 @@ export async function settle(
 			turn = 1 - turn;
 			await take(files[turn]);
 			const now = digest(files[turn]);
-			const stable = now === last;
+			const stable = now === last && Date.now() - started >= (options.min ?? 0);
 			if (stable || Date.now() - started > options.cap) {
 				renameSync(files[turn], file);
 				return { stable, ms: Date.now() - started };

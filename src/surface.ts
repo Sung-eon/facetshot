@@ -332,6 +332,7 @@ class MacSurface implements Surface {
 		const ui = await this.mac();
 		const kept = ui.lasting(step);
 		await ui.step(step);
+		this.running().steppedAt = Date.now();
 		return kept;
 	}
 

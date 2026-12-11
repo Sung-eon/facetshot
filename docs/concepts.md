@@ -96,14 +96,35 @@ build such a batch.
 Each run gets a folder, `.facetshot/runs/<run id>/`, and `.facetshot/latest` points at the newest one. The last 20
 runs are kept; to keep one for good, save it as a [baseline](comparing.md).
 
-| File                              | What it is                                                                                                                                                         |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `<screen>.sheet.jpg`              | the contact sheet: devices down the side, variants across the top. Failed cells say why; cells with problems carry a badge; changed cells have a red outline       |
-| `<screen>/<device>.<variant>.png` | each screenshot at the device's real pixel density                                                                                                                 |
-| `report.html`                     | every screen as a grid, what the checks found, the logs, and a switch to show changed pixels (`--open` opens it)                                                   |
-| `summary.md`                      | the summary as Markdown with the sheets as images, for a pull request or an issue                                                                                  |
-| `logs.txt`, `logs.ndjson`         | what each page and server logged, for people and for programs ([Logs](logs.md))                                                                                    |
-| `manifest.json`                   | each screenshot's status, timing, findings, log counts and (when comparing) how much changed, described by [`schema/manifest.v1.json`](../schema/manifest.v1.json) |
+| File                              | What it is                                                                                                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<screen>.sheet.jpg`              | the [contact sheet](#contact-sheets): devices down the side, variants across the top. Failed cells say why; cells with problems carry a badge; changed cells have a red outline |
+| `<screen>/<device>.<variant>.png` | each screenshot at the device's real pixel density                                                                                                                              |
+| `report.html`                     | every screen as a grid, what the checks found, the logs, and a switch to show changed pixels (`--open` opens it)                                                                |
+| `summary.md`                      | the summary as Markdown with the sheets as images, for a pull request or an issue                                                                                               |
+| `logs.txt`, `logs.ndjson`         | what each page and server logged, for people and for programs ([Logs](logs.md))                                                                                                 |
+| `manifest.json`                   | each screenshot's status, timing, findings, log counts and (when comparing) how much changed, described by [`schema/manifest.v1.json`](../schema/manifest.v1.json)              |
+
+### Contact sheets
+
+A contact sheet is made to be read by a model as well as a person. A model shrinks an image larger than it reads, and
+a shrunk sheet loses its small text without saying so. So facetshot makes each sheet no larger than the model reads at
+full size, and the model sees exactly what facetshot drew.
+
+- Every screenshot on a sheet is drawn at the same scale in points (CSS pixels on the web), so text is the same size
+  on the desktop and on the phone. A long full-page screenshot is shown at most two screens tall, smaller.
+- Each row says how large its text is drawn: `text at 44%` means a 16 px line is drawn about 7 px tall. Below about
+  50%, read small text in the screenshot itself: `inspect` over [MCP](mcp.md#inspect) sends one screenshot, or a part
+  of it, at full size, and the screenshots are in the run folder.
+- `imageSize` in the config (or `--image-size`) says what the reading model takes:
+
+| `imageSize`       | Largest image                                | Made for                                     |
+| ----------------- | -------------------------------------------- | -------------------------------------------- |
+| `large` (default) | 2576 px on the long side, 4784 28-px patches | Claude Opus 4.7 and later models             |
+| `standard`        | 1568 px on the long side, 1568 28-px patches | earlier Claude models, and most other models |
+
+A sheet costs a model about as many tokens as it has patches: up to about 4,800 for `large` and 1,600 for
+`standard`. Screenshots sent over MCP (`inspect`, sessions) are shrunk to the same size.
 
 ## Getting ready, once
 

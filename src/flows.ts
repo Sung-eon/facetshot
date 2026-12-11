@@ -190,6 +190,11 @@ export function pause(step: Step): number | undefined {
 	return /^\d+$/.test(text) ? Number(text) : undefined;
 }
 
+/** How long a flow's fixed pauses (`wait: <ms>`) add up to: time spent on every device and variant it runs on. */
+export function pausesOf(flow: Flow): number {
+	return flow.steps.reduce((sum, step) => sum + (pause(step) ?? 0), 0);
+}
+
 function checkPause(step: Step, where: string): void {
 	const ms = pause(step);
 	if (ms !== undefined && ms > MAX_PAUSE)

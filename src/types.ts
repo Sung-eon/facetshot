@@ -140,6 +140,8 @@ export interface Manifest {
 	ms: number;
 	/** Time spent before the first screenshot (builds, servers, sign-in, fixtures). */
 	prepareMs: number;
+	/** Time flows spent in fixed pauses (`wait: <ms>`), summed over every device and variant they ran on. */
+	pausedMs?: number;
 	/** What that time went on: each build (and whether it was cached or waited for another), each server, test data. */
 	timings?: Timing[];
 	root: string;
@@ -465,6 +467,8 @@ export interface Config {
 	limits?: Limits;
 	/** Checks run on every web cell (in addition to `check`). Default: console, network. */
 	checks?: string[];
+	/** How large the images made for a model to read are: `large` (the default) or `standard` (see `output/budget.ts`). */
+	imageSize?: 'large' | 'standard';
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -631,5 +635,6 @@ export const CONFIG_KEYS = {
 		lockDir: true,
 		lockNames: { build: true, macWindow: true } satisfies KeysOf<Limits['lockNames'] & {}>
 	} satisfies KeysOf<Limits>,
-	checks: true
+	checks: true,
+	imageSize: true
 } satisfies KeysOf<Config>;

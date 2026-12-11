@@ -26,7 +26,7 @@ The same steps are used in flow files, in MCP `steps` and `act`, and on the comm
 | select                | `select: <element>` + `option: <value>`           | `select:<element>=<value>`                                             | picks an option in a `<select>`                                                                        |
 | scroll                | `scroll: <pixels>` / `end` / `<element>` (+ `by`) | `scroll:600`, `scroll:end`, `scroll:<element>`, `scroll:<element>=end` | scrolls what's mid-screen (a list or the page), to its end, to an element, or the box an element is in |
 | wait                  | `wait: <element>`                                 | `wait:<element>`                                                       | waits until it is visible (up to 15 s)                                                                 |
-| pause                 | `wait: <milliseconds>`                            | `wait:500`                                                             | waits that long (a plain number; at most 60000)                                                        |
+| pause                 | `wait: <milliseconds>`                            | `wait:500`                                                             | waits that long (a plain number; at most 60000); rarely needed, see below                              |
 | wait until gone       | `gone: <element>`                                 | `gone:<element>`                                                       | waits until it is hidden (up to 15 s)                                                                  |
 | go to                 | `goto: <path>`                                    | `goto:<path>`                                                          | opens another address                                                                                  |
 | back, forward, reload | `back` or `back: true`                            | `back`                                                                 | the browser's buttons                                                                                  |
@@ -36,6 +36,10 @@ The same steps are used in flow files, in MCP `steps` and `act`, and on the comm
 Inline, the text after the last `=` is the value, so a value can't contain `=`; use a flow file for that. Steps
 that act on an element wait up to 10 seconds for it. Step values aren't filled with placeholders or environment
 variables: a sign-in flow holds its credentials as written, so use test accounts.
+
+Don't put fixed pauses before a `shot`. A shot after a step already waits until the screen stops changing (at least
+0.6 s after the step), and a pause is paid again on every device and variant: the summary's `Fixed pauses:` line
+counts it. To wait for something that appears after work, name it: `wait: text=Saved`.
 
 ## Naming an element
 

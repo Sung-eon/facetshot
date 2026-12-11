@@ -62,7 +62,7 @@ The second column is how a step is written in a flow file; the third is the same
 | scroll to an element     | `scroll: <element>`                     | `scroll:<element>`          | scrolls the element into view                                                                       |
 | scroll inside an element | `scroll: <element>` + `by: <pixels>`    | `scroll:<element>=<pixels>` | scrolls the scrollable box the element is in (or is) by that much; `by: end` or `start` to its edge |
 | wait                     | `wait: <element>`                       | `wait:<element>`            | waits until it is visible (up to 15 s)                                                              |
-| pause                    | `wait: <milliseconds>`                  | `wait:500`                  | waits that long (a plain number; at most 60000)                                                     |
+| pause                    | `wait: <milliseconds>`                  | `wait:500`                  | waits that long (a plain number; at most 60000). Rarely needed: see below                           |
 | wait until gone          | `gone: <element>`                       | `gone:<element>`            | waits until it is hidden (up to 15 s)                                                               |
 | go to                    | `goto: <path>`                          | `goto:<path>`               | opens another address                                                                               |
 | back, forward, reload    | `back` or `back: true`                  | `back`                      | the browser's buttons                                                                               |
@@ -74,7 +74,12 @@ layout scrolls even though the page itself doesn't. On the iOS simulator, `scrol
 element is on screen, and `scroll: end` (or `start`) swipes until the screen stops changing, 15 swipes at most.
 
 A flow with no `shot` step takes one screenshot at the end. Steps that act on an element wait up to 10 seconds for
-it. Inline, `fill:` and `select:` take the text after the last `=`, so the text itself can't contain `=`; use a flow
+it.
+
+A `shot` after a step waits by itself: on a page until it is [ready](configuration.md#webready), and in an app until
+the screen has stopped changing, at least 0.6 s after the step. So a fixed pause before a `shot` usually adds time
+on every device and variant and nothing else. To wait for something that appears after work (a saved message, a
+dialog), name it: `wait: text=Saved`. The summary says how long a run spent in fixed pauses. Inline, `fill:` and `select:` take the text after the last `=`, so the text itself can't contain `=`; use a flow
 file for such text.
 
 Steps are played as written: they aren't filled with placeholders or environment variables. A sign-in flow (a

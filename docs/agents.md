@@ -153,7 +153,7 @@ Images take up most of an agent's context, so the tools return as few as they ca
 - `capture` returns at most 4 sheets per call (`FACETSHOT_MCP_MAX_IMAGES`) and lists the rest by name. Each sheet
   shows every device and variant of one screen, about 1600 pixels wide.
 - `compare` returns only the sheets that changed.
-- `inspect` returns one screenshot scaled to fit 1568 pixels, or only the region asked for. Without a device and
+- `inspect` returns one screenshot as large as the model reads it (the config's `imageSize`), or only the region asked for. Without a device and
   variant, it returns the screen's screenshots that failed, have problems or changed, at most 4. Use it to read small
   text instead of capturing at a larger size.
 

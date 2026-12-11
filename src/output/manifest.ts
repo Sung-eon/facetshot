@@ -64,6 +64,18 @@ export function groupFindings(
  * What getting ready went on, the slow parts first: `Getting ready: build apple-ios 182s (96s waiting for another
  * checkout's build), api 4.1s, test data 0.6s, cached: build web`. Undefined when it was quick or nothing is known.
  */
+/**
+ * Time a run spent in flows' fixed pauses, when it is worth saying: a screenshot already waits for the screen to stop
+ * changing, so a pause before `shot` usually costs time on every device and variant and buys nothing.
+ */
+export function pausedLine(manifest: Pick<Manifest, 'pausedMs'>): string | undefined {
+	if (!manifest.pausedMs || manifest.pausedMs < 3000) return undefined;
+	return (
+		`Fixed pauses: ${seconds(manifest.pausedMs)} in flows (wait: <ms>). Screenshots wait for the screen to settle; ` +
+		'to wait for something, name it (wait: text=Saved).'
+	);
+}
+
 export function readyLine(manifest: Pick<Manifest, 'timings' | 'prepareMs'>): string | undefined {
 	const timings = manifest.timings ?? [];
 	if (!timings.length || manifest.prepareMs < 1000) return undefined;
@@ -148,6 +160,8 @@ export function summarize(
 	lines.push(head.join(' · '));
 	const ready = readyLine(manifest);
 	if (ready) lines.push(ready);
+	const paused = pausedLine(manifest);
+	if (paused) lines.push(paused);
 	for (const error of manifest.errors) lines.push(`✗ ${error}`);
 
 	const sheets = manifest.screens.filter((screen) => screen.sheet);
