@@ -232,6 +232,7 @@ export function selectorLabel(selector: string): string {
 	if (text) return text[1];
 	const aria = selector.match(/aria-label\s*=\s*['"]([^'"]+)['"]/);
 	if (aria) return aria[1];
-	if (/^#[\w-]+$/.test(selector)) return selector.slice(1);
+	// Identifiers are often reverse-DNS style (`#app.workspaces`), so a full stop is part of the id.
+	if (/^#[\w.-]+$/.test(selector)) return selector.slice(1);
 	return selector;
 }
